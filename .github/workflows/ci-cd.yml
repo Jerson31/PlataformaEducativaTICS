@@ -29,8 +29,8 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements.txt
 
-      - name: Ejecutar pruebas
-        run: python -m pytest
+      - name: Ejecutar PRUEBAS PY
+        run: python -m pytest -v --tb=short -rA
 
       - name: Construir imagen Docker
         run: docker build --tag teamproof-ai:test .
@@ -40,7 +40,10 @@ jobs:
     needs: test
     if: >-
       github.event_name == 'push' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      (
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+        github.ref == 'refs/heads/CI/CD_pipeline_docker'
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,7 +74,8 @@ jobs:
         with:
           images: ${{ steps.image.outputs.name }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
             type=sha
 
       - name: Construir y publicar
@@ -85,8 +89,12 @@ jobs:
       - name: Despliegue simulado
         env:
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          echo "Despliegue simulado exitoso."
-          echo "Imagen publicada y lista para desplegar:"
+          if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            echo "Despliegue simulado exitoso en la rama principal."
+          else
+            echo "Imagen de prueba publicada para la rama $GITHUB_REF_NAME."
+          fi
           printf '%s\n' "$IMAGE_TAGS"
           echo "No se desplegó en un servidor real."

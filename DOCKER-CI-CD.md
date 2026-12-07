@@ -65,27 +65,44 @@ El comando carga cuentas y proyectos ficticios para probar la aplicación. La co
 
 ## Pipeline de GitHub Actions
 
-El workflow está en `.github/workflows/ci-cd.yml`. Se activa con un push a `CI/CD_pipeline_docker` o `CI/CD_pipeline_Docker`, con pull requests o al iniciarlo manualmente desde **GitHub → Actions**. El nombre que aparece en la terminal del proyecto es `CI/CD_pipeline_docker`.
+El workflow está en `.github/workflows/ci-cd.yml`. Se activa con un push a `CI/CD_pipeline_docker` o a la rama principal, con pull requests o al iniciarlo manualmente desde **GitHub → Actions**. El nombre exacto de la rama de prueba es `CI/CD_pipeline_docker`.
 
 ### En cada push a esas ramas o pull request
 
 1. Obtiene el código.
 2. Configura Python 3.12.
 3. Instala `requirements.txt`.
-4. Ejecuta `python -m pytest`.
+4. Ejecuta `python -m pytest -v --tb=short -rA`.
 5. Construye la imagen Docker.
 
 Si las pruebas fallan, la ejecución falla y no se publica la imagen.
 
-### En un push a la rama principal
+### Leer el resultado de las pruebas
 
-Después de pasar las pruebas, el workflow:
+En GitHub abre **Actions → ejecución más reciente → Pruebas y build Docker → Ejecutar Pytest con detalle**. Pytest muestra cada caso con su nombre y resultado (`PASSED` o `FAILED`); al final presenta el total de pruebas aprobadas, fallidas o omitidas. Si un caso falla, `--tb=short` muestra el error y las líneas relevantes para localizarlo. Un fallo detiene el job antes de construir/publicar la imagen.
+
+Los casos existentes se agrupan en estos archivos:
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/test_app.py` | Portada, endpoint de salud e inicialización/persistencia de SQLite. |
+| `tests/test_academic_flows.py` | Inicio de sesión, permisos, proyectos, equipos y perfiles académicos/autónomos. |
+| `tests/test_planning_flows.py` y `tests/test_planning_services.py` | Planificación manual y con IA simulada, validaciones, PDF, fechas, competencias, dependencias y asignación. |
+| `tests/test_work_flows.py` y `tests/test_work_services.py` | Tablero, bloqueos, carga y versiones de evidencias, almacenamiento y revisión asistida por IA. |
+| `tests/test_telegram.py` | Vinculación y permisos, recordatorios, deduplicación, reintentos y errores simulados del bot. |
+| `tests/test_project_migration.py` | Migración del esquema anterior sin perder datos relacionados. |
+
+Las pruebas no necesitan credenciales reales de OpenAI o Telegram; las integraciones externas se simulan.
+
+### Publicación después de pruebas exitosas
+
+Después de pasar las pruebas, un push a `CI/CD_pipeline_docker` publica una imagen de prueba en GHCR con una etiqueta basada en la rama y otra con el SHA del commit. No reemplaza `latest`. Un push a la rama principal publica esas etiquetas y además actualiza `latest`. El workflow:
 
 1. Publica la imagen en GitHub Container Registry (GHCR).
-2. La etiqueta como `latest` y con el SHA del commit.
-3. Muestra **“Despliegue simulado exitoso”** y el nombre de la imagen.
+2. Informa si se publicó una imagen de prueba o la imagen principal y muestra sus etiquetas.
+3. En la rama principal, muestra **“Despliegue simulado exitoso”**.
 
-El último mensaje es demostrativo: **no despliega la aplicación en un servidor**. Para hacer despliegue automático real falta elegir y configurar un destino de hosting. La publicación a GHCR usa `GITHUB_TOKEN` y el permiso `packages: write` del workflow.
+El mensaje es demostrativo: **no despliega la aplicación en un servidor**. Para hacer despliegue automático real falta elegir y configurar un destino de hosting. La publicación a GHCR usa `GITHUB_TOKEN` y el permiso `packages: write` del workflow.
 
 ## Cómo hacer que se ejecute
 
@@ -97,6 +114,6 @@ git commit -m "Add Docker and CI/CD pipeline"
 git push -u origin CI/CD_pipeline_docker
 ```
 
-Ese push ejecuta pruebas y build. Al crear un pull request también se validan esos pasos. La publicación y el mensaje de despliegue simulado ocurren solamente cuando los cambios llegan a la rama principal.
+Ese push ejecuta pruebas, build y publica una imagen de prueba. Al crear un pull request también se validan las pruebas y el build, sin publicar imagen. La publicación de `latest` y el mensaje de despliegue simulado ocurren cuando los cambios llegan a la rama principal.
 
 No agregues `.env`, contraseñas, tokens de OpenAI o Telegram, archivos `.db` ni evidencias al commit.
