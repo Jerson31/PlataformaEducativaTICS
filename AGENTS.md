@@ -9,6 +9,8 @@ TeamProof AI organiza trabajos grupales universitarios y hace visibles las contr
 - Implementa solo lo autorizado en cada fase. No modifiques comportamiento previamente validado sin una razón concreta ni añadas dependencias para funcionalidades que aún no existen.
 - El alcance futuro incluye proyectos y equipos; roles de docente, coordinador y estudiante; análisis de indicaciones y competencias; asignación por habilidades, disponibilidad y carga; Kanban; evidencias en imagen, PDF y texto; revisión humana asistida por IA; recordatorios y bloqueos por Telegram; y reportes PDF de contribuciones.
 - Trata las carreras como datos o configuración extensible. Ingeniería de Sistemas y Administración de Empresas son las iniciales; añadir otra no debe exigir cambios en la lógica principal.
+- Comparte modelos, formularios y flujos entre modalidades. Un proyecto académico lo crea y supervisa un docente; uno autónomo lo crea un estudiante, sin docente registrado, con un equipo y coordinación inicial automáticos.
+- Ambas modalidades comparten planificación, asignación, tablero, evidencias y Telegram. Los reportes quedan para una próxima fase.
 - Incorpora OpenAI Responses API, PyMuPDF, python-telegram-bot, APScheduler, ReportLab y Chart.js cuando sus módulos lo requieran. Reserva Docker, Docker Compose y GitHub Actions para las fases correspondientes. No uses React, Node.js, Kubernetes ni microservicios complejos.
 
 ## Interfaz
@@ -21,7 +23,13 @@ TeamProof AI organiza trabajos grupales universitarios y hace visibles las contr
 
 - Configura secretos mediante variables de entorno y archivos locales `.env`; documenta las variables en `.env.example` sin credenciales reales. No versiones secretos, entornos virtuales, bases de datos locales ni evidencias.
 - Aplica permisos por rol en el servidor. Cuando se incorporen cargas, valida el tipo, tamaño y acceso a los archivos y mantenlos fuera del directorio de estáticos públicos.
+- La coordinación pertenece a una membresía de equipo, no al usuario global. En proyectos académicos, mantén separados el padrón que habilita el docente y la pertenencia efectiva a un equipo. En los autónomos, el coordinador puede incorporar estudiantes registrados por su correo sin exponer un directorio global.
+- Inicializa SQLite sin eliminar ni reemplazar datos. La demostración es optativa y no se carga desde el arranque de FastAPI.
 - No inventes resultados de APIs externas. La IA no certifica autoría, no determina plagio ni asigna calificaciones. La revisión humana conserva la decisión sobre las evidencias.
+- Trata PDF e indicaciones como datos no confiables. Usa Structured Outputs y verifica el grafo, las fechas y las competencias antes de guardar. No uses OpenAI para calcular responsables.
+- Mantén el catálogo de competencias compartido por proyecto y los borradores, actividades definitivas y asignaciones aislados por equipo. Aprobar o regenerar un borrador no debe sobrescribir actividades ya aprobadas.
+- Solo una decisión humana de un revisor autorizado y distinto del responsable y del autor completa una actividad. Conserva las versiones y la trazabilidad; los enlaces HTTPS se revisan manualmente y nunca se descargan desde el servidor.
+- Ejecuta Telegram en un proceso separado; usa endpoints internos autenticados y revalida permisos en los servicios web. Conserva hashes de vinculación de un solo uso y deduplicación persistente; no registres tokens, credenciales ni contenido de chats.
 
 ## Validación
 

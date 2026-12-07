@@ -1,0 +1,32 @@
+{% set submit_url = url_for('submit_evidence', team_id=team.id, activity_id=activity.id) %}
+<div class="work-submissions">
+    <h3>Presentar nueva versión</h3>
+    <details>
+        <summary>Adjuntar archivo</summary>
+        <form class="form-stack section-gap" enctype="multipart/form-data" method="post" action="{{ submit_url }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="kind" value="archivo">
+            <label>Archivo de evidencia <input type="file" name="file" accept=".jpg,.jpeg,.png,.pdf,.docx" required></label>
+            <p class="muted">JPG, JPEG, PNG, PDF o DOCX. Hasta {{ size_limit }} MB.</p>
+            <label>Descripción de la aportación <textarea name="description" rows="2" maxlength="3000" required></textarea></label>
+            <div><button class="primary-action" type="submit">Presentar archivo</button></div>
+        </form>
+    </details>
+    <details>
+        <summary>Escribir evidencia</summary>
+        <form class="form-stack section-gap" method="post" action="{{ submit_url }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="kind" value="texto">
+            <label>Descripción de la aportación <textarea name="description" rows="2" maxlength="3000" required></textarea></label>
+            <label>Texto de la evidencia <textarea name="content" rows="5" maxlength="12000" required></textarea></label>
+            <div><button class="primary-action" type="submit">Presentar texto</button></div>
+        </form>
+    </details>
+    <details>
+        <summary>Compartir enlace HTTPS</summary>
+        <form class="form-stack section-gap" method="post" action="{{ submit_url }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="kind" value="enlace">
+            <label>Descripción de la aportación <textarea name="description" rows="2" maxlength="3000" required></textarea></label>
+            <label>Enlace para revisión humana <input type="url" name="url" maxlength="2000" placeholder="https://" required></label>
+            <div><button class="primary-action" type="submit">Presentar enlace</button></div>
+        </form>
+    </details>
+</div>

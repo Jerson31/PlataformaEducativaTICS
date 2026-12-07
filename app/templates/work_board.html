@@ -1,0 +1,46 @@
+{% extends "workspace.html" %}
+{% block title %}{{ "Mis actividades" if mias else "Tablero de actividades" }} | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('project_detail', project_id=team.project_id) }}">{{ team.project.title }}</a>
+    <span aria-hidden="true">/</span><a href="{{ url_for('team_detail', team_id=team.id) }}">{{ team.name }}</a>
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div><h1>{{ "Mis actividades" if mias else "Tablero de actividades" }}</h1><p class="muted">{{ team.name }}</p></div>
+    <nav class="actions" aria-label="Vistas del tablero">
+        <a class="secondary-action" href="{{ url_for('board', team_id=team.id) }}" {% if not mias %}aria-current="page"{% endif %}>Todo el equipo</a>
+        {% if current_user.role.value == "estudiante" %}<a class="secondary-action" href="{{ url_for('board', team_id=team.id) }}?mias=true" {% if mias %}aria-current="page"{% endif %}>Mis actividades</a>{% endif %}
+    </nav>
+</header>
+<form class="inline-form panel work-filters" method="get" action="{{ url_for('board', team_id=team.id) }}">
+    {% if mias %}<input type="hidden" name="mias" value="true">
+    {% else %}
+    <label class="field">Responsable <select name="responsable">
+        <option value="">Todos</option><option value="sin-asignar" {% if responsable == "sin-asignar" %}selected{% endif %}>Sin responsable</option>
+        {% for member in members %}<option value="{{ member.user_id }}" {% if responsable == member.user_id|string %}selected{% endif %}>{{ member.user.name }}</option>{% endfor %}
+    </select></label>
+    {% endif %}
+    <label class="field">Estado <select name="estado">
+        <option value="">Todos</option>
+        {% for state, label in labels.items() %}<option value="{{ state.value }}" {% if estado == state %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <button class="secondary-action" type="submit">Filtrar</button>
+</form>
+<div class="kanban section-gap">
+    {% for state, activities in columns.items() %}
+    <section class="kanban-column" aria-labelledby="state-{{ state.value }}">
+        <h2 id="state-{{ state.value }}">{{ labels[state] }} <span class="work-chip">{{ activities|length }}</span></h2>
+        {% for activity in activities %}
+            <article class="work-card">
+                <h3><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=activity.id) }}">{{ activity.title }}</a></h3>
+                <p>{{ activity.assignment.user.name if activity.assignment else "Sin responsable" }}</p>
+                <p class="muted">{{ activity.deadline.strftime('%d/%m/%Y') }} · Prioridad {{ activity.priority }}</p>
+                {% if due_label(activity) %}<span class="work-chip work-chip-warning">{{ due_label(activity) }}</span>{% endif %}
+            </article>
+        {% else %}<p class="muted work-empty">No hay actividades.</p>{% endfor %}
+    </section>
+    {% endfor %}
+</div>
+{% endblock %}

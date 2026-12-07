@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="content-wrap workspace">
+    {% block breadcrumbs %}{% endblock %}
+    {% if current_user and current_user.is_demo %}
+        <p class="demo-label">Entorno de demostración · Cuenta ficticia</p>
+    {% endif %}
+    {% if notice %}<p class="message success-message" role="status">{{ notice }}</p>{% endif %}
+    {% block page %}{% endblock %}
+</div>
+{% endblock %}

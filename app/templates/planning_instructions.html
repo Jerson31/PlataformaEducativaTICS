@@ -1,0 +1,31 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf %}
+{% block title %}Indicaciones | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading"><h1>Indicaciones del proyecto</h1></header>
+{% if error %}<p class="message error-message" role="alert">{{ error }}</p>{% endif %}
+<section class="panel editor-panel" aria-labelledby="pdf-title">
+    <h2 id="pdf-title">Extraer texto de un PDF</h2>
+    <p class="muted">Hasta {{ max_mb }} MB y {{ max_pages }} páginas. Los documentos escaneados no se procesan. Solo se guarda el texto que confirmes.</p>
+    <form class="inline-form" method="post" enctype="multipart/form-data" action="{{ url_for('preview_pdf', project_id=project.id) }}">
+        {{ csrf(csrf_token) }}
+        <div class="field"><label for="pdf">Archivo PDF</label><input type="file" id="pdf" name="pdf" accept=".pdf,application/pdf" required></div>
+        <button class="secondary-action" type="submit">Extraer texto</button>
+    </form>
+</section>
+<form class="form-stack panel editor-panel section-gap" method="post" action="{{ url_for('save_instructions', project_id=project.id) }}">
+    {{ csrf(csrf_token) }}
+    {% if filename %}
+        <p class="muted">Documento: <strong>{{ filename }}</strong>. Revisa y corrige el texto antes de guardar.</p>
+        <input name="filename" type="hidden" value="{{ filename }}">
+    {% endif %}
+    <label for="instructions">Texto de las indicaciones</label>
+    <textarea id="instructions" name="instructions" rows="12" maxlength="{{ text_limit }}" required>{{ instructions }}</textarea>
+    <div class="actions"><button class="primary-action" type="submit">Guardar indicaciones</button></div>
+</form>
+{% endblock %}

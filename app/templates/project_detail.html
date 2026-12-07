@@ -1,0 +1,101 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf, status, demo, mode %}
+{% block title %}{{ project.title }} | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación"><a href="{{ url_for('dashboard') }}">Mis proyectos</a></nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">{{ project.course }}</p>
+        <h1>{{ project.title }}</h1>
+        <div class="actions">{{ mode(project.project_type) }} {{ status(project) }} {{ demo(project) }}</div>
+    </div>
+    <div class="actions">
+        {% if can_edit %}<a class="secondary-action" href="{{ url_for('edit_project', project_id=project.id) }}">Editar proyecto</a>{% endif %}
+        {% if membership %}<a class="primary-action" href="{{ url_for('profile', project_id=project.id) }}">Editar mi perfil</a>{% endif %}
+    </div>
+</header>
+
+<div class="detail-grid">
+    <section class="panel" aria-labelledby="instructions-title">
+        <h2 id="instructions-title">Indicaciones académicas</h2>
+        <p class="preserve-lines">{{ project.instructions }}</p>
+        {% if can_edit %}<a class="secondary-action" href="{{ url_for('instructions', project_id=project.id) }}">Editar indicaciones o cargar PDF</a>{% endif %}
+    </section>
+    <aside class="panel" aria-labelledby="project-summary">
+        <h2 id="project-summary">Datos del proyecto</h2>
+        <p class="preserve-lines">{{ project.description }}</p>
+        <dl class="details-list">
+            <div><dt>Carrera</dt><dd>{{ project.career.name }}</dd></div>
+            {% if project.teacher %}
+                <div><dt>Docente</dt><dd>{{ project.teacher.name }}</dd></div>
+            {% else %}
+                <div><dt>Creado por</dt><dd>{{ project.created_by.name }}</dd></div>
+            {% endif %}
+            <div><dt>Fecha límite</dt><dd>{{ project.deadline.strftime('%d/%m/%Y') }}</dd></div>
+        </dl>
+    </aside>
+</div>
+
+<div class="detail-grid section-gap">
+    <section class="panel" aria-labelledby="teams-title">
+        <h2 id="teams-title">{{ "Mi equipo" if membership else "Equipos" }}</h2>
+        {% if teams %}
+            <ul class="item-list">
+                {% for team in teams %}
+                    <li>
+                        <a href="{{ url_for('team_detail', team_id=team.id) }}">{{ team.name }}</a>
+                        <a href="{{ url_for('board', team_id=team.id) }}">Tablero</a>
+                        {% if membership %}<span class="muted">{{ membership.role.value|capitalize }}</span>{% endif %}
+                        {% if not membership or membership.role.value == 'coordinador' %}
+                            <a href="{{ url_for('view_plan', team_id=team.id) }}">Planificación</a>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Aún no hay equipos en este proyecto.</p>
+        {% endif %}
+        {% if manages_academic_teams %}
+            <form class="inline-form" method="post" action="{{ url_for('create_team', project_id=project.id) }}">
+                {{ csrf(csrf_token) }}
+                <div class="field"><label for="team-name">Nombre del equipo</label><input id="team-name" name="name" maxlength="100" required></div>
+                <button class="secondary-action" type="submit">Crear equipo</button>
+            </form>
+        {% endif %}
+    </section>
+    <section class="panel" aria-labelledby="requirements-title">
+        <h2 id="requirements-title">Competencias requeridas</h2>
+        {% if project.requirements %}
+            <ul class="item-list">{% for requirement in project.requirements %}<li>{{ requirement.name }}</li>{% endfor %}</ul>
+        {% else %}
+            <p class="muted">Aún no hay competencias registradas.</p>
+        {% endif %}
+        {% if can_edit %}
+            <form class="inline-form" method="post" action="{{ url_for('add_competency', project_id=project.id) }}">
+                {{ csrf(csrf_token) }}
+                <div class="field"><label for="competency-name">Nombre de la competencia</label><input id="competency-name" name="name" maxlength="120" required></div>
+                <button class="secondary-action" type="submit">Añadir competencia</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+
+{% if manages_academic_teams %}
+<section class="panel section-gap" aria-labelledby="enrollments-title">
+    <h2 id="enrollments-title">Estudiantes habilitados</h2>
+    <p class="muted">Habilita a estudiantes que ya tienen cuenta para que puedas agregarlos a un equipo de este proyecto.</p>
+    {% if enrollments %}
+        <ul class="item-list">
+            {% for student in enrollments %}<li>{{ student.name }} <span class="muted">{{ student.email }}</span></li>{% endfor %}
+        </ul>
+    {% endif %}
+    <form class="inline-form" method="post" action="{{ url_for('enroll_student', project_id=project.id) }}">
+        {{ csrf(csrf_token) }}
+        <div class="field"><label for="enroll-email">Correo del estudiante</label><input id="enroll-email" name="email" type="email" maxlength="254" required></div>
+        <button class="secondary-action" type="submit">Habilitar estudiante</button>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

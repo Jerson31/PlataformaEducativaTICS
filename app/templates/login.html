@@ -1,0 +1,25 @@
+{% extends "workspace.html" %}
+{% from "icons.html" import icon %}
+{% from "forms.html" import csrf %}
+{% block title %}Iniciar sesión | TeamProof AI{% endblock %}
+
+{% block page %}
+<section class="auth-panel panel" aria-labelledby="login-title">
+    <span class="feature-icon">{{ icon("logo", 22) }}</span>
+    <h1 id="login-title">Inicia sesión</h1>
+    <p class="muted">Accede a tus proyectos y equipos con tu cuenta académica.</p>
+    {% if login_enabled %}
+        {% if error %}<p class="message error-message" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack" method="post" action="{{ url_for('authenticate') }}">
+            {{ csrf(csrf_token) }}
+            <label for="email">Correo electrónico</label>
+            <input id="email" name="email" type="email" maxlength="254" autocomplete="username" value="{{ email|default('') }}" required>
+            <label for="password">Contraseña</label>
+            <input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
+            <div class="actions"><button class="primary-action" type="submit">Entrar {{ icon("arrow", 18) }}</button></div>
+        </form>
+    {% else %}
+        <p class="message error-message" role="alert">El inicio de sesión aún no está configurado. Contacta a quien administra esta instalación.</p>
+    {% endif %}
+</section>
+{% endblock %}

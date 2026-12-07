@@ -1,0 +1,110 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf %}
+{% block title %}{{ activity.title }} | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('team_detail', team_id=team.id) }}">{{ team.name }}</a>
+    <span aria-hidden="true">/</span><a href="{{ url_for('board', team_id=team.id) }}">Tablero de actividades</a>
+</nav>
+{% endblock %}
+{% block page %}
+{% set state = activity.status %}
+<header class="page-heading"><div>
+    <h1>{{ activity.title }}</h1>
+    <p class="actions"><span class="work-chip">{{ labels[state] }}</span>{% if due %}<span class="work-chip work-chip-warning">{{ due }}</span>{% endif %}</p>
+</div></header>
+<div class="detail-grid">
+    <section class="panel">
+        <h2>Actividad</h2><p class="preserve-lines">{{ activity.description }}</p>
+        <p><strong>Evidencia esperada:</strong> {{ activity.expected_evidence }}</p>
+        <h3>Criterios de aceptación</h3><ol>{% for criterion in activity.criteria %}<li>{{ criterion.description }}</li>{% endfor %}</ol>
+        <h3>Dependencias</h3>
+        {% if not ready %}<p class="message work-chip-warning">Esta actividad depende de trabajo que aún no se ha completado.</p>{% endif %}
+        <ul>{% for predecessor in prerequisites %}
+            <li><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=predecessor.id) }}">{{ predecessor.title }}</a> — {{ labels[predecessor.status] }}</li>
+        {% else %}<li>Sin dependencias.</li>{% endfor %}</ul>
+    </section>
+    <section class="panel">
+        <h2>Detalles</h2>
+        <dl class="details-list">
+            <div><dt>Responsable</dt><dd>{{ activity.assignment.user.name if activity.assignment else "Sin responsable" }}</dd></div>
+            <div><dt>Prioridad y dificultad</dt><dd>{{ activity.priority|capitalize }} / {{ activity.difficulty }}</dd></div>
+            <div><dt>Horas estimadas</dt><dd>{{ activity.hours|round(2) }} h</dd></div>
+            <div><dt>Fecha límite</dt><dd>{{ activity.deadline.strftime('%d/%m/%Y') }}</dd></div>
+        </dl>
+        <h3 class="section-gap">Competencias requeridas</h3>
+        <ul>{% for skill in activity.skills %}
+            <li>{{ skill.competency.name }} (nivel {{ skill.level }}{{ ", indispensable" if skill.essential else "" }})</li>
+        {% else %}<li>Sin competencias requeridas.</li>{% endfor %}</ul>
+        {% if access.assigned and ready and state in ("pendiente", "requiere_correccion") %}
+        <form method="post" action="{{ url_for('start_work', team_id=team.id, activity_id=activity.id) }}">
+            {{ csrf(csrf_token) }}<button class="primary-action" type="submit">{{ "Iniciar trabajo" if state == "pendiente" else "Retomar trabajo" }}</button>
+        </form>
+        {% endif %}
+    </section>
+</div>
+
+<section class="panel section-gap" id="avances">
+    <h2>Avances y bloqueos</h2>
+    {% if access.assigned and state in ("en_progreso", "bloqueado", "requiere_correccion") %}
+    <div class="detail-grid">
+        <form class="form-stack" method="post" action="{{ url_for('add_progress', team_id=team.id, activity_id=activity.id) }}">
+            {{ csrf(csrf_token) }}<label>Avance <textarea name="description" maxlength="3000" rows="3" required></textarea></label>
+            <label>Dificultades <textarea name="difficulties" maxlength="3000" rows="2"></textarea></label>
+            <label>Solicitud de apoyo <textarea name="support" maxlength="3000" rows="2"></textarea></label>
+            <div><button class="secondary-action" type="submit">Registrar avance</button></div>
+        </form>
+        {% if state == "en_progreso" %}
+        <form class="form-stack" method="post" action="{{ url_for('report_blocker', team_id=team.id, activity_id=activity.id) }}">
+            {{ csrf(csrf_token) }}<label>Descripción del bloqueo <textarea name="description" rows="3" maxlength="3000" required></textarea></label>
+            <div><button class="secondary-action" type="submit">Comunicar bloqueo</button></div>
+        </form>
+        {% elif state == "bloqueado" %}
+        <form class="form-stack" method="post" action="{{ url_for('resolve_blocker', team_id=team.id, activity_id=activity.id) }}">
+            {{ csrf(csrf_token) }}<label>Solución del bloqueo <textarea name="solution" rows="3" maxlength="3000" required></textarea></label>
+            <div><button class="secondary-action" type="submit">Resolver bloqueo</button></div>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% if progress or blockers %}<div class="detail-grid section-gap">
+        <div><h3>Avances registrados</h3>{% for item in progress %}
+            <div class="work-log"><small>{{ item.author.name }} · {{ item.created_at.strftime('%d/%m/%Y %H:%M') }} UTC</small>
+                <p class="preserve-lines">{{ item.description }}</p>
+                {% if item.difficulties %}<p>Dificultades: {{ item.difficulties }}</p>{% endif %}
+                {% if item.support %}<p>Apoyo solicitado: {{ item.support }}</p>{% endif %}
+            </div>
+        {% else %}<p class="muted">Sin avances registrados.</p>{% endfor %}</div>
+        <div><h3>Bloqueos registrados</h3>{% for item in blockers %}
+            <div class="work-log"><small>{{ item.created_at.strftime('%d/%m/%Y %H:%M') }} UTC</small>
+            <p class="preserve-lines">{{ item.description }}</p>
+            {% if item.resolved_at %}<p>Solución ({{ item.resolved_at.strftime('%d/%m/%Y %H:%M') }} UTC): {{ item.solution }}</p>{% else %}<span class="work-chip work-chip-warning">Sin resolver</span>{% endif %}</div>
+        {% else %}<p class="muted">Sin bloqueos registrados.</p>{% endfor %}</div>
+    </div>{% else %}<p class="muted section-gap">Todavía no hay avances ni bloqueos registrados.</p>{% endif %}
+</section>
+
+<section class="panel section-gap" id="evidencias">
+    <h2>Evidencias y revisión</h2>
+    {% if access.assigned and ready and state in ("en_progreso", "en_revision", "requiere_correccion") %}
+        {% include "evidence_submit.html" %}
+    {% endif %}
+    {% if latest and not eligible %}
+        <p class="message work-chip-warning section-gap">La actividad sigue en revisión: no hay un revisor elegible asignado. El docente o coordinador puede designar a otro integrante que no sea responsable ni autor.</p>
+    {% endif %}
+    {% for evidence in versions %}
+        {% set newest = loop.first %}
+        {% include "evidence_version.html" %}
+    {% else %}<p class="muted section-gap">No se han presentado evidencias.</p>{% endfor %}
+</section>
+
+<section class="panel section-gap">
+    <h2>Historial de la actividad</h2>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Historial de la actividad">
+        <table class="data-table"><thead><tr><th scope="col">Fecha (UTC)</th><th scope="col">Usuario</th><th scope="col">Acontecimiento</th></tr></thead>
+        <tbody>{% for item in history %}
+        <tr><td>{{ item.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ item.actor.name }}</td><td>{{ item.description }}</td></tr>
+        {% else %}<tr><td colspan="3">Aún no hay acontecimientos registrados.</td></tr>{% endfor %}</tbody></table>
+    </div>
+</section>
+<script src="{{ url_for('static', path='js/planning.js') }}" defer></script>
+{% endblock %}

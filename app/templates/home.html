@@ -10,7 +10,14 @@
             <p class="eyebrow">Gestión académica en equipo</p>
             <h1 id="bienvenida">El trabajo en equipo merece claridad.</h1>
             <p class="hero-description">TeamProof AI es una plataforma para organizar proyectos universitarios, acordar responsabilidades y hacer visible la contribución de cada integrante.</p>
-            <a class="btn primary-action" href="#alcance">Conocer el alcance {{ icon("arrow", 18) }}</a>
+            <div class="actions">
+                {% if current_user %}
+                    <a class="btn primary-action" href="{{ url_for('dashboard') }}">Ir a mi panel {{ icon("arrow", 18) }}</a>
+                {% else %}
+                    <a class="btn primary-action" href="{{ url_for('login') }}">Iniciar sesión {{ icon("arrow", 18) }}</a>
+                {% endif %}
+                <a class="secondary-action" href="#alcance">Conocer el alcance</a>
+            </div>
         </div>
 
         <div class="program-panel">
@@ -25,7 +32,7 @@
 
     <section class="scope" id="alcance" aria-labelledby="titulo-alcance" tabindex="-1">
         <h2 id="titulo-alcance">Alcance del proyecto</h2>
-        <p class="scope-description">Funciones previstas para las siguientes fases.</p>
+        <p class="scope-description">Gestiona proyectos y equipos, planifica actividades y sigue el trabajo desde el tablero hasta la revisión de evidencias.</p>
         <div class="scope-grid">
             <article class="scope-card">
                 <span class="feature-icon">{{ icon("people", 22) }}</span>

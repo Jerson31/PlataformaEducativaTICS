@@ -1,0 +1,41 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf %}
+{% block title %}Telegram | TeamProof AI{% endblock %}
+{% block page %}
+<header class="page-heading"><div><h1>Telegram</h1><p class="muted">Notificaciones de tus actividades en un chat privado.</p></div></header>
+<section class="panel editor-panel">
+    <h2>Vinculación</h2>
+    {% if linked %}
+        <p><span class="project-status is-active">Cuenta vinculada</span></p>
+        {% if not enabled %}<p class="muted">La integración no está disponible actualmente.</p>{% endif %}
+        <form method="post" action="{{ url_for('unlink_telegram') }}">
+            {{ csrf(csrf_token) }}<button class="secondary-action" type="submit">Desvincular cuenta</button>
+        </form>
+    {% elif enabled %}
+        <p><span class="project-status">Sin vincular</span></p>
+        {% if link %}
+            <p>Abre el enlace en Telegram e inicia el bot. El enlace es de un solo uso y vence en 10 minutos.</p>
+            <a class="primary-action" href="{{ link }}" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Telegram</a>
+            <a class="secondary-action" href="{{ url_for('telegram_profile') }}">Actualizar estado</a>
+        {% else %}
+            <form method="post" action="{{ url_for('link_telegram') }}">
+                {{ csrf(csrf_token) }}<button class="primary-action" type="submit">Vincular cuenta</button>
+            </form>
+        {% endif %}
+    {% else %}<p class="muted">Telegram no está configurado. Puedes seguir usando TeamProof AI desde la web.</p>{% endif %}
+</section>
+<section class="panel section-gap">
+    <h2>Historial de notificaciones</h2>
+    {% if notifications %}
+        <div class="table-scroll" role="region" aria-label="Historial de notificaciones" tabindex="0">
+            <table class="data-table">
+                <thead><tr><th scope="col">Fecha (Lima)</th><th scope="col">Actividad</th><th scope="col">Tipo</th><th scope="col">Estado</th></tr></thead>
+                <tbody>{% for item in notifications %}
+                    <tr><td>{{ local_time(item.created_at) }}</td><td>{{ item.activity.title }}</td><td>{{ labels[item.kind] }}</td>
+                        <td><span class="project-status {{ 'is-active' if item.status == 'enviada' else '' }}">{{ statuses[item.status] }}</span></td></tr>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+    {% else %}<p class="muted">Todavía no tienes notificaciones registradas.</p>{% endif %}
+</section>
+{% endblock %}

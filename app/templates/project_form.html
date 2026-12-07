@@ -1,0 +1,58 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf, mode %}
+{% block title %}{{ "Editar proyecto" if project else "Crear proyecto" }} | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('dashboard') }}">Mis proyectos</a>
+    {% if project %}<span aria-hidden="true">/</span> <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>{% endif %}
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div>
+        <h1>{{ "Editar proyecto" if project else "Crear proyecto" }}</h1>
+        {% if not project and project_type.value == "autónomo" %}
+            <p class="muted">Al guardar, se creará tu equipo y quedarás como coordinador.</p>
+        {% endif %}
+        {{ mode(project_type) }}
+    </div>
+</header>
+<section class="panel editor-panel" aria-label="Datos del proyecto">
+    {% if error %}<p class="message error-message" role="alert">{{ error }}</p>{% endif %}
+    <form class="form-stack" method="post" action="{{ url_for('update_project', project_id=project.id) if project else url_for('create_project') }}">
+        {{ csrf(csrf_token) }}
+        <label for="title">Título</label>
+        <input id="title" name="title" maxlength="150" value="{{ values.get('title', '') }}" required>
+        <div class="field-grid">
+            <div class="field"><label for="course">Curso</label><input id="course" name="course" maxlength="120" value="{{ values.get('course', '') }}" required></div>
+            <div class="field">
+                <label for="career_id">Carrera</label>
+                <select id="career_id" name="career_id" required>
+                    <option value="">Selecciona una carrera</option>
+                    {% for career in careers %}
+                    <option value="{{ career.id }}" {% if values.get('career_id')|string == career.id|string %}selected{% endif %}>{{ career.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <label for="description">Descripción</label>
+        <textarea id="description" name="description" rows="3" maxlength="4000" required>{{ values.get('description', '') }}</textarea>
+        <label for="instructions">Indicaciones académicas</label>
+        <textarea id="instructions" name="instructions" rows="6" maxlength="12000" required>{{ values.get('instructions', '') }}</textarea>
+        <div class="field-grid">
+            <div class="field"><label for="deadline">Fecha límite</label><input id="deadline" type="date" name="deadline" value="{{ values.get('deadline', '') }}" required></div>
+            <div class="field">
+                <label for="status">Estado</label>
+                <select id="status" name="status">
+                    <option value="activo" {% if values.get('status') == 'activo' %}selected{% endif %}>Activo</option>
+                    <option value="cerrado" {% if values.get('status') == 'cerrado' %}selected{% endif %}>Cerrado</option>
+                </select>
+            </div>
+        </div>
+        <div class="actions">
+            <button class="primary-action" type="submit">{{ "Guardar cambios" if project else "Crear proyecto" }}</button>
+            <a class="secondary-action" href="{{ url_for('project_detail', project_id=project.id) if project else url_for('dashboard') }}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

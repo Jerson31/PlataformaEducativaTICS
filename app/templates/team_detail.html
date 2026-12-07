@@ -1,0 +1,120 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf, demo %}
+{% block title %}{{ team.name }} | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('dashboard') }}">Mis proyectos</a><span aria-hidden="true">/</span>
+    <a href="{{ url_for('project_detail', project_id=team.project_id) }}">{{ team.project.title }}</a>
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div>
+        <h1>{{ team.name }}</h1>
+        <p class="muted">{{ team.project.course }} {{ demo(team.project) }}</p>
+    </div>
+    <div class="actions">
+    <a class="primary-action" href="{{ url_for('board', team_id=team.id) }}">Tablero de actividades</a>
+    {% if not is_teacher %}
+        <a class="secondary-action" href="{{ url_for('profile', project_id=team.project_id) }}">Editar mi perfil</a>
+    {% endif %}
+    {% if can_manage %}<a class="secondary-action" href="{{ url_for('view_plan', team_id=team.id) }}">Planificación</a>{% endif %}
+    </div>
+</header>
+<section class="panel" aria-labelledby="members-title">
+    <h2 id="members-title">Integrantes</h2>
+    {% if members %}
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th scope="col">Estudiante</th><th scope="col">Rol en el equipo</th>
+                {% if can_manage %}<th scope="col">Disponibilidad semanal</th><th scope="col">Acciones</th>{% endif %}
+            </tr></thead>
+            <tbody>
+            {% for member in members %}
+            <tr>
+                <th scope="row">{{ member.user.name }}</th>
+                <td>{{ member.role.value|capitalize }}</td>
+                {% if can_manage %}
+                    <td>{{ (member.available_hours|string ~ " h") if member.available_hours is not none else "Sin declarar" }}</td>
+                    <td>
+                        {% if member.role.value != "coordinador" %}
+                        <div class="actions">
+                            {% if is_teacher %}
+                            <form method="post" action="{{ url_for('set_coordinator', team_id=team.id, member_id=member.id) }}">
+                                {{ csrf(csrf_token) }}
+                                <button class="text-action" type="submit" aria-label="Designar a {{ member.user.name }} como coordinador">Designar coordinador</button>
+                            </form>
+                            {% endif %}
+                            <form method="post" action="{{ url_for('remove_member', team_id=team.id, member_id=member.id) }}">
+                                {{ csrf(csrf_token) }}
+                                <button class="text-action danger-action" type="submit" aria-label="Retirar a {{ member.user.name }} del equipo">Retirar</button>
+                            </form>
+                        </div>
+                        {% else %}<span class="muted">—</span>{% endif %}
+                    </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="muted">Aún no hay integrantes en el equipo.</p>
+    {% endif %}
+    {% if can_manage %}
+        {% if autonomous %}
+            <form class="inline-form" method="post" action="{{ url_for('add_member', team_id=team.id) }}">
+                {{ csrf(csrf_token) }}
+                <div class="field"><label for="member-email">Correo del estudiante registrado</label><input id="member-email" name="email" type="email" maxlength="254" required></div>
+                <button class="secondary-action" type="submit">Añadir integrante</button>
+            </form>
+        {% elif candidates %}
+            <form class="inline-form" method="post" action="{{ url_for('add_member', team_id=team.id) }}">
+                {{ csrf(csrf_token) }}
+                <div class="field">
+                    <label for="student">Estudiante habilitado sin equipo</label>
+                    <select id="student" name="user_id" required>
+                        <option value="">Selecciona un estudiante</option>
+                        {% for student in candidates %}<option value="{{ student.id }}">{{ student.name }} — {{ student.email }}</option>{% endfor %}
+                    </select>
+                </div>
+                <button class="secondary-action" type="submit">Añadir integrante</button>
+            </form>
+        {% else %}
+            <p class="muted form-hint">No hay estudiantes habilitados sin equipo. {% if is_teacher %}<a href="{{ url_for('project_detail', project_id=team.project_id) }}#enrollments-title">Habilita estudiantes en el proyecto</a>.{% endif %}</p>
+        {% endif %}
+    {% endif %}
+</section>
+
+{% if can_manage %}
+<section class="panel section-gap" aria-labelledby="matrix-title">
+    <h2 id="matrix-title">Matriz de competencias</h2>
+    {% if members and team.project.requirements %}
+        <p class="muted">Niveles declarados por cada estudiante. «Interés» indica que desea desarrollar esa competencia.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Matriz de competencias desplazable">
+            <table class="data-table matrix-table">
+                <thead><tr><th scope="col">Estudiante</th>
+                    {% for requirement in team.project.requirements %}<th scope="col">{{ requirement.name }}</th>{% endfor %}
+                </tr></thead>
+                <tbody>
+                    {% for member in members %}
+                    <tr><th scope="row">{{ member.user.name }}</th>
+                        {% for requirement in team.project.requirements %}
+                            {% set statement = declarations.get((member.user_id, requirement.id)) %}
+                            <td>
+                                {% if statement is not none %}
+                                    {{ statement.level }} · {{ levels[statement.level] }}{% if statement.interested %}<small>Con interés</small>{% endif %}
+                                {% else %}<span class="muted">Sin declarar</span>{% endif %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="muted">La matriz aparecerá cuando el equipo tenga integrantes y el proyecto tenga competencias requeridas.</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

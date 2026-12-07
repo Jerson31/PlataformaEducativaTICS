@@ -1,0 +1,44 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf, demo %}
+{% set project = membership.team.project %}
+{% block title %}Mi perfil de competencias | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('dashboard') }}">Mis proyectos</a><span aria-hidden="true">/</span>
+    <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div><h1>Mi perfil de competencias</h1><p class="muted">{{ project.title }} {{ demo(project) }}</p></div>
+</header>
+<form class="form-stack panel editor-panel" method="post" action="{{ url_for('update_profile', project_id=project.id) }}">
+    {{ csrf(csrf_token) }}
+    <div class="field hours-field">
+        <label for="available_hours">Horas disponibles por semana para el proyecto</label>
+        <input id="available_hours" name="available_hours" type="number" min="0" max="{{ max_hours }}" step="1"
+            value="{{ membership.available_hours if membership.available_hours is not none else '' }}" required>
+    </div>
+    <h2>Competencias requeridas</h2>
+    {% if not project.requirements %}
+        <p class="muted">El docente aún no ha registrado competencias. Puedes guardar tus horas.</p>
+    {% endif %}
+    {% for requirement in project.requirements %}
+        {% set statement = declarations.get(requirement.id) %}
+        <fieldset class="competency-field">
+            <legend>{{ requirement.name }}</legend>
+            <div class="field">
+                <label for="level_{{ requirement.id }}">Nivel de conocimiento</label>
+                <select id="level_{{ requirement.id }}" name="level_{{ requirement.id }}">
+                    <option value="">Sin declarar</option>
+                    {% for label in levels %}
+                    <option value="{{ loop.index0 }}" {% if statement is not none and statement.level == loop.index0 %}selected{% endif %}>{{ loop.index0 }} · {{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <label class="check-field"><input type="checkbox" name="interest_{{ requirement.id }}" value="1" {% if statement and statement.interested %}checked{% endif %}> Me interesa desarrollar esta competencia</label>
+        </fieldset>
+    {% endfor %}
+    <div class="actions"><button class="primary-action" type="submit">Guardar perfil</button></div>
+</form>
+{% endblock %}

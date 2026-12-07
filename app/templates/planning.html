@@ -1,0 +1,187 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf %}
+{% block title %}Planificación | TeamProof AI{% endblock %}
+{% block breadcrumbs %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('project_detail', project_id=team.project_id) }}">{{ team.project.title }}</a>
+    <span aria-hidden="true">/</span><a href="{{ url_for('team_detail', team_id=team.id) }}">{{ team.name }}</a>
+</nav>
+{% endblock %}
+{% block page %}
+<header class="page-heading">
+    <div><h1>Planificación</h1><p class="muted">{{ team.name }}</p></div>
+    {% if plan and plan.approved_at %}<a class="secondary-action" href="{{ url_for('view_plan', team_id=team.id) }}">Volver al espacio de trabajo</a>{% endif %}
+</header>
+{% if error %}<p class="message error-message" role="alert">{{ error }}</p>{% endif %}
+<nav class="actions planning-steps" aria-label="Etapas de planificación">
+    <a href="#indicaciones">1. Indicaciones</a><a href="#competencias">2. Competencias</a>
+    <a href="#distribucion">3. Distribución</a><a href="#aprobacion">4. Aprobación</a>
+</nav>
+<section class="panel" id="indicaciones">
+    <h2>1. Indicaciones</h2>
+    {% if source %}<p class="muted">Documento registrado: {{ source.filename }}</p>{% endif %}
+    <details><summary>Consultar las indicaciones actuales</summary><p class="preserve-lines section-gap">{{ team.project.instructions }}</p></details>
+    {% if can_manage %}<p class="section-gap"><a href="{{ url_for('instructions', project_id=team.project_id) }}">Editar indicaciones o cargar PDF</a></p>{% endif %}
+    {% if not plan or not plan.approved_at %}
+        {% if busy %}
+            <p class="message section-gap" role="status">Hay un análisis en curso. Recarga la página para consultar el resultado.</p>
+        {% else %}
+            {% if ai_configured %}
+                <form class="section-gap" method="post" action="{{ url_for('generate', team_id=team.id) }}" data-planning-generate>
+                    {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+                    <p class="muted">El análisis envía el título y el texto de las indicaciones a OpenAI.{% if draft %} La regeneración reemplaza solo este borrador.{% endif %}</p>
+                    <button class="primary-action" type="submit">{{ "Regenerar borrador con IA" if draft else "Analizar indicaciones" }}</button>
+                    <p class="section-gap" role="status" data-planning-processing hidden>Analizando las indicaciones. Espera el resultado.</p>
+                </form>
+            {% else %}
+                <p class="muted section-gap">OpenAI no está configurado. La planificación manual está disponible.</p>
+            {% endif %}
+            {% if not draft %}
+                <form class="section-gap" method="post" action="{{ url_for('start_manual', team_id=team.id) }}">
+                    {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+                    <button class="secondary-action" type="submit">Crear borrador manual</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+    {% if plan and plan.origin == 'ia' %}
+        <div class="section-gap">
+            <h3>Lectura de las indicaciones</h3>
+            {% if proposal.summary %}<p>{{ proposal.summary }}</p>{% endif %}
+            {% for label, entries in [
+                ('Requisitos identificados', proposal.requirements), ('Entregables identificados', proposal.deliverables),
+                ('Restricciones identificadas', proposal.restrictions), ('Información faltante', proposal.missing_information)
+            ] %}
+                {% if entries %}<h4>{{ label }}</h4><ul>{% for entry in entries %}<li>{{ entry }}</li>{% endfor %}</ul>{% endif %}
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+
+{% set editable = plan and not plan.approved_at and not busy %}
+<section class="panel section-gap" id="competencias">
+    <h2>2. Competencias</h2>
+    {% if proposal and proposal.competencies %}
+        <ul class="item-list">
+            {% for name in proposal.competencies %}
+                <li>
+                    <span>{{ name }}</span>
+                    <small class="muted">{{ "Disponible en el perfil" if name_key(name) in all_keys else "Por confirmar" }}</small>
+                    {% if editable %}
+                    <details>
+                        <summary>Editar nombre propuesto</summary>
+                        <form class="inline-form" method="post" action="{{ url_for('edit_skill', team_id=team.id) }}">
+                            {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}"><input type="hidden" name="old_name" value="{{ name }}">
+                            <label class="field">Nombre <input name="name" value="{{ name }}" maxlength="120" required></label>
+                            <button class="secondary-action" type="submit">Guardar nombre</button>
+                            <button class="text-action danger-action" type="submit" name="action" value="remove" formnovalidate>Quitar del borrador</button>
+                        </form>
+                    </details>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}<p class="muted">Aún no hay competencias en la propuesta.</p>{% endif %}
+    {% if editable %}
+        <form class="inline-form" method="post" action="{{ url_for('edit_skill', team_id=team.id) }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+            <label class="field">Nueva competencia <input name="name" list="existing-competencies" maxlength="120" required></label>
+            <datalist id="existing-competencies">{% for skill in all_keys.values() %}<option value="{{ skill.name }}">{% endfor %}</datalist>
+            <button class="secondary-action" type="submit">Añadir competencia</button>
+        </form>
+        {% if can_manage and proposal.competencies %}
+            <form class="section-gap" method="post" action="{{ url_for('edit_skill', team_id=team.id) }}">
+                {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+                <button class="secondary-action" type="submit" name="action" value="confirm">Confirmar competencias para los perfiles</button>
+            </form>
+        {% elif proposal.competencies %}
+            <p class="muted section-gap">El docente responsable confirma las nuevas competencias compartidas por todos los equipos.</p>
+        {% endif %}
+    {% endif %}
+</section>
+
+<section class="panel section-gap" id="distribucion">
+    <h2>3. Distribución</h2>
+    {% if invalid %}<p class="message error-message" role="alert">{{ invalid }}</p>{% endif %}
+    {% if plan and plan.approved_at %}
+        <ul class="item-list">{% for task in plan.activities %}
+            <li><strong><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=task.id) }}">{{ task.title }}</a></strong> <span>{{ task.deadline.strftime('%d/%m/%Y') }} · {{ task.hours|round(2) }} h · {{ activity_labels[task.status] }}</span>
+                <span>{{ task.assignment.user.name if task.assignment else "Sin responsable" }}</span>
+                <details><summary>Ver actividad</summary>
+                    <p>{{ task.description }}</p><p>Evidencia: {{ task.expected_evidence }}</p>
+                    <ul>{% for criterion in task.criteria %}<li>{{ criterion.description }}</li>{% endfor %}</ul>
+                </details>
+            </li>
+        {% endfor %}</ul>
+    {% else %}
+        <p class="muted">Capacidad estimada del {{ start.strftime('%d/%m/%Y') }} al {{ team.project.deadline.strftime('%d/%m/%Y') }}. La carga incluye las actividades pendientes ya aprobadas.</p>
+        {% if roster %}
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Carga del equipo">
+                <table class="data-table">
+                    <thead><tr><th scope="col">Integrante</th><th scope="col">Horas semanales</th><th scope="col">Carga / capacidad</th><th scope="col">Perfil</th></tr></thead>
+                    <tbody>{% for member in roster %}
+                        <tr><th scope="row">{{ member.user.name }}</th><td>{{ member.available_hours if member.available_hours is not none else "Sin declarar" }}</td>
+                        <td>{{ loads[member.user_id]|round(2) }} / {{ caps[member.user_id]|round(2) }} h</td>
+                        <td>{{ "Por completar" if member.user_id in incomplete else "Completo para esta propuesta" }}</td></tr>
+                    {% endfor %}</tbody>
+                </table>
+            </div>
+        {% else %}<p class="muted">El equipo aún no tiene integrantes.</p>{% endif %}
+    {% if proposal and proposal.tasks %}
+        <p class="muted section-gap">Las horas y fechas son estimaciones revisables.</p>
+        <ul class="item-list planning-tasks">
+            {% for task in proposal.tasks %}
+            {% set decision = decisions.get(task.key) %}
+            <li>
+                <div><strong>{{ task.title }}</strong><div class="muted">Prioridad {{ task.priority }} · Dificultad {{ task.difficulty }} · {{ task.deadline.strftime('%d/%m/%Y') }} · {{ task.hours|round(2) }} h</div></div>
+                {% if decision and decision.user_id is not none %}
+                    <div>{{ names[decision.user_id] }} · {{ decision.factors.score|round(1) }} / 100
+                        <small class="muted">Competencias {{ decision.factors.skills|round(1) }} · Disponibilidad {{ decision.factors.availability|round(1) }} · Equilibrio {{ decision.factors.balance|round(1) }} · Interés {{ decision.factors.interest|round(1) }}</small>
+                        {% if decision.support_id %}<small>Apoyo sugerido: {{ names[decision.support_id] }} (no asignado).</small>{% endif %}
+                    </div>
+                {% else %}
+                    <div class="muted">{{ "Revisar responsable" if decision and decision.invalid else "Sin responsable" }}{% if decision and decision.reason %} · {{ decision.reason }}{% endif %}</div>
+                {% endif %}
+                {% if editable %}
+                    <details><summary>Ver o editar actividad</summary>{% with item=task %}{% include "planning_task_form.html" %}{% endwith %}</details>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    {% else %}<p class="muted section-gap">No hay actividades propuestas.</p>{% endif %}
+    {% if editable %}
+        {% if proposal.tasks|length < max_tasks %}
+            <details class="section-gap"><summary>Añadir actividad manual</summary>{% with item=none %}{% include "planning_task_form.html" %}{% endwith %}</details>
+        {% endif %}
+        {% if proposal.tasks %}
+            <form class="section-gap" method="post" action="{{ url_for('recommend', team_id=team.id) }}">
+                {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+                <button class="secondary-action" type="submit">Calcular o recalcular distribución</button>
+            </form>
+        {% endif %}
+    {% endif %}
+    {% endif %}
+</section>
+
+<section class="panel section-gap" id="aprobacion">
+    <h2>4. Aprobación</h2>
+    {% if plan and plan.approved_at %}
+        <p>Planificación aprobada el {{ plan.approved_at.strftime('%d/%m/%Y %H:%M') }} UTC{% if plan.approved_by %} por {{ plan.approved_by.name }}{% endif %}.</p>
+    {% elif editable and proposal.tasks %}
+        <p>La aprobación crea actividades pendientes para este equipo. No reemplaza las de planificaciones anteriores.</p>
+        <form class="form-stack" method="post" action="{{ url_for('approve', team_id=team.id) }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+            <label class="check-field"><input type="checkbox" name="allow_unassigned" value="1"> Acepto que queden actividades sin responsable.</label>
+            <div><button class="primary-action" type="submit">Aprobar planificación</button></div>
+        </form>
+    {% else %}<p class="muted">Prepara y revisa un borrador para poder aprobarlo.</p>{% endif %}
+    {% if history %}
+        <h3 class="section-gap">Planificaciones aprobadas</h3>
+        <ul class="item-list">{% for previous in history %}
+            {% set count = previous.activities|length %}
+            <li><a href="{{ url_for('view_plan', team_id=team.id) }}?version={{ previous.id }}">Aprobada el {{ previous.approved_at.strftime('%d/%m/%Y %H:%M') }} UTC · {{ count }} {{ "actividad" if count == 1 else "actividades" }}</a></li>
+        {% endfor %}</ul>
+    {% endif %}
+</section>
+<script src="{{ url_for('static', path='js/planning.js') }}" defer></script>
+{% endblock %}

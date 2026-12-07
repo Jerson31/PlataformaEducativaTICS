@@ -1,0 +1,69 @@
+{% extends "workspace.html" %}
+{% from "icons.html" import icon %}
+{% from "forms.html" import status, demo, mode %}
+{% block title %}Mi panel | TeamProof AI{% endblock %}
+
+{% block page %}
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">{{ "Docente" if current_user.role.value == "docente" else "Estudiante" }}</p>
+        <h1>Mis proyectos</h1>
+        <p class="muted">Sesión de {{ current_user.name }}</p>
+    </div>
+    <a class="primary-action" href="{{ url_for('new_project') }}">{{ icon("plus", 18) }} Crear proyecto</a>
+</header>
+
+{% if current_user.role.value == "docente" %}
+    {% if projects %}
+    <div class="panel table-panel">
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th scope="col">Proyecto</th><th scope="col">Carrera</th><th scope="col">Fecha límite</th><th scope="col">Equipos</th><th scope="col">Estado</th></tr></thead>
+                <tbody>
+                    {% for project in projects %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>
+                            <small>{{ project.course }}</small>{{ mode(project.project_type) }} {{ demo(project) }}
+                        </th>
+                        <td>{{ project.career.name }}</td>
+                        <td>{{ project.deadline.strftime('%d/%m/%Y') }}</td>
+                        <td>{{ project.teams|length }}</td>
+                        <td>{{ status(project) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+        <p class="panel empty-state">Todavía no tienes proyectos. Crea uno para registrar sus indicaciones y formar equipos.</p>
+    {% endif %}
+{% else %}
+    {% if memberships %}
+    <div class="panel table-panel">
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th scope="col">Proyecto</th><th scope="col">Equipo y rol</th><th scope="col">Fecha límite</th><th scope="col">Competencias</th></tr></thead>
+                <tbody>
+                    {% for member in memberships %}
+                    {% set project = member.team.project %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.title }}</a>
+                            <small>{{ project.course }}</small>{{ mode(project.project_type) }} {{ demo(project) }}
+                        </th>
+                        <td><a href="{{ url_for('team_detail', team_id=member.team_id) }}">{{ member.team.name }}</a><small>{{ member.role.value|capitalize }}</small></td>
+                        <td>{{ project.deadline.strftime('%d/%m/%Y') }}</td>
+                        <td><a href="{{ url_for('profile', project_id=project.id) }}">Editar mi perfil</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+        <p class="panel empty-state">Crea un proyecto autónomo o espera a que te incorporen a un equipo. Tus proyectos aparecerán aquí.</p>
+    {% endif %}
+{% endif %}
+{% endblock %}

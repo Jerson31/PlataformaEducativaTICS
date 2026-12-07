@@ -1,0 +1,13 @@
+{% extends "workspace.html" %}
+{% block title %}No se pudo continuar | TeamProof AI{% endblock %}
+{% block page %}
+<section class="panel narrow-panel" aria-labelledby="error-title">
+    <h1 id="error-title">No se pudo continuar</h1>
+    <p class="message error-message" role="alert">{{ message }}</p>
+    {% if current_user %}
+        <a href="{{ url_for('dashboard') }}">Volver a mi panel</a>
+    {% else %}
+        <a href="{{ url_for('login') }}">Ir al inicio de sesión</a>
+    {% endif %}
+</section>
+{% endblock %}

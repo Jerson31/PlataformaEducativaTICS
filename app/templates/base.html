@@ -21,8 +21,19 @@
                 <span>TeamProof AI</span>
             </a>
             <nav class="site-nav" aria-label="Navegación principal">
-                <a class="site-link home-link" href="{{ url_for('home') }}" aria-current="page">{{ icon("home") }} Inicio</a>
-                <a class="site-link" href="{{ url_for('home') }}#alcance">{{ icon("layers") }} Alcance</a>
+                {% if current_user %}
+                    <a class="site-link" href="{{ url_for('dashboard') }}" {% if request.url.path == '/panel' %}aria-current="page"{% endif %}>{{ icon("board") }} Mi panel</a>
+                    <a class="site-link" href="{{ url_for('home') }}" {% if request.url.path == '/' %}aria-current="page"{% endif %}>{{ icon("home") }} Portada</a>
+                    <a class="site-link" href="{{ url_for('telegram_profile') }}" {% if request.url.path == '/perfil/telegram' %}aria-current="page"{% endif %}>{{ icon("telegram") }} Telegram</a>
+                    <form class="nav-session" method="post" action="{{ url_for('logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="site-link" type="submit">{{ icon("logout") }} Cerrar sesión</button>
+                    </form>
+                {% else %}
+                    <a class="site-link" href="{{ url_for('home') }}" {% if request.url.path == '/' %}aria-current="page"{% endif %}>{{ icon("home") }} Inicio</a>
+                    <a class="site-link" href="{{ url_for('home') }}#alcance">{{ icon("layers") }} Alcance</a>
+                    <a class="site-link" href="{{ url_for('login') }}" {% if request.url.path == '/iniciar-sesion' %}aria-current="page"{% endif %}>{{ icon("login") }} Iniciar sesión</a>
+                {% endif %}
             </nav>
         </aside>
         <main class="page-content" id="contenido" tabindex="-1">

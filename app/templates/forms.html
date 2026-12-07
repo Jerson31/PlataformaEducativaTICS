@@ -1,0 +1,17 @@
+{% macro csrf(token) -%}
+    <input type="hidden" name="csrf_token" value="{{ token }}">
+{%- endmacro %}
+
+{% macro status(project) -%}
+    <span class="project-status{% if project.status.value == 'activo' %} is-active{% endif %}">
+        {{ "Activo" if project.status.value == 'activo' else "Cerrado" }}
+    </span>
+{%- endmacro %}
+
+{% macro demo(project) -%}
+    {% if project.is_demo %}<span class="demo-label">Proyecto ficticio</span>{% endif %}
+{%- endmacro %}
+
+{% macro mode(project_type) -%}
+    <span class="project-status">{{ project_type.value|capitalize }}</span>
+{%- endmacro %}

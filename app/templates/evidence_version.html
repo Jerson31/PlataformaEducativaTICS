@@ -1,0 +1,71 @@
+{% set review_labels = {"pendiente": "Pendiente de revisión", "sustituida": "Sustituida", "aprobada": "Aprobada", "requiere_correccion": "Requiere corrección"} %}
+<details class="evidence-version section-gap" {% if newest %}open{% endif %}>
+    <summary>Versión {{ evidence.version }} <span class="work-chip">{{ review_labels[evidence.review_status] }}</span></summary>
+    <p class="muted section-gap">{{ evidence.author.name }} · {{ evidence.created_at.strftime('%d/%m/%Y %H:%M') }} UTC · {{ evidence.kind|capitalize }}</p>
+    <p class="preserve-lines">{{ evidence.description }}</p>
+    {% if evidence.storage_key %}
+        {% set file_url = url_for('evidence_file', team_id=team.id, activity_id=activity.id, evidence_id=evidence.id) %}
+        {% if evidence.kind == "imagen" %}<img class="evidence-image" src="{{ file_url }}?vista=true" alt="Evidencia de la versión {{ evidence.version }}" loading="lazy">{% endif %}
+        <p><a href="{{ file_url }}">Descargar {{ evidence.filename }}</a></p>
+    {% elif evidence.kind == "enlace" %}
+        <p><a href="{{ evidence.content }}" target="_blank" rel="noopener noreferrer">Abrir enlace externo</a> <span class="muted">Revisión humana únicamente.</span></p>
+    {% else %}<div class="work-log preserve-lines">{{ evidence.content }}</div>{% endif %}
+    {% if evidence.extraction_note %}<p class="muted">{{ evidence.extraction_note }}</p>{% endif %}
+
+    <h3 class="section-gap">Revisión asistida por IA</h3>
+    {% if evidence.analysis %}
+        <p><strong>Resultado sugerido:</strong> {{ evidence.analysis.recommendation|capitalize }}</p>
+        <p>{{ evidence.analysis.summary }}</p><p><strong>Pertinencia:</strong> {{ evidence.analysis.relevance }}</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Análisis de criterios">
+            <table class="data-table"><thead><tr><th>Criterio</th><th>Resultado</th><th>Justificación</th></tr></thead>
+            <tbody>{% for finding in evidence.analysis.findings %}
+                <tr><th scope="row">{{ activity.criteria[finding.number - 1].description }}</th><td>{{ finding.status }}</td><td>{{ finding.justification }}</td></tr>
+            {% endfor %}</tbody></table>
+        </div>
+        {% if evidence.analysis.missing %}<h4 class="section-gap">Elementos faltantes</h4><ul>{% for item in evidence.analysis.missing %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+        {% if evidence.analysis.recommendations %}<h4>Sugerencias de mejora</h4><ul>{% for item in evidence.analysis.recommendations %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+        <p class="muted">Esta recomendación no sustituye la decisión humana.</p>
+    {% elif ai_busy(evidence) %}
+        <p class="message" role="status">Analizando esta versión. La revisión humana sigue disponible.</p>
+    {% else %}
+        <p class="muted">Análisis no realizado.{% if evidence.ai_error %} {{ evidence.ai_error }}{% elif not ai_capable(evidence) %} El contenido requiere revisión humana.{% elif not ai_configured %} OpenAI no está configurado.{% endif %}</p>
+        {% if latest and latest.id == evidence.id and ai_capable(evidence) and ai_configured and (access.assigned or can_review) %}
+        <form method="post" action="{{ url_for('ai_review', team_id=team.id, activity_id=activity.id, evidence_id=evidence.id) }}" data-planning-generate>
+            {{ csrf(csrf_token) }}<input type="hidden" name="attempt" value="{{ evidence.ai_attempt }}">
+            <p class="muted">Se enviarán a OpenAI el contenido de esta evidencia y los criterios de la actividad.</p>
+            <button class="secondary-action" type="submit">{{ "Reintentar análisis" if evidence.ai_error else "Analizar evidencia" }}</button>
+            <p role="status" data-planning-processing hidden>Analizando la evidencia. Espera el resultado.</p>
+        </form>
+        {% endif %}
+    {% endif %}
+
+    <h3 class="section-gap">Revisión humana</h3>
+    {% if evidence.review %}
+        <p><strong>{{ "Aprobada" if evidence.review.decision == "aprobar" else "Corrección solicitada" }}</strong> por {{ evidence.review.reviewer.name }} el {{ evidence.review.created_at.strftime('%d/%m/%Y %H:%M') }} UTC.</p>
+        <p class="preserve-lines">{{ evidence.review.observation }}</p>
+        {% if evidence.review.justification %}<p>Justificación frente a IA: {{ evidence.review.justification }}</p>{% endif %}
+    {% elif latest and latest.id == evidence.id %}
+        {% if evidence.reviewer %}<p class="muted">Revisor designado: {{ evidence.reviewer.name }}</p>{% endif %}
+        {% if access.manager and nominees %}
+            <form class="inline-form" method="post" action="{{ url_for('nominate_reviewer', team_id=team.id, activity_id=activity.id, evidence_id=evidence.id) }}">
+                {{ csrf(csrf_token) }}
+                <label class="field">Integrante revisor <select name="reviewer" required>
+                    <option value="">Selecciona un integrante</option>
+                    {% for member in nominees %}<option value="{{ member.user_id }}" {% if evidence.reviewer_id == member.user_id %}selected{% endif %}>{{ member.user.name }}</option>{% endfor %}
+                </select></label>
+                <button class="secondary-action" type="submit">Designar revisor</button>
+            </form>
+        {% endif %}
+        {% if can_review %}
+            <form class="form-stack section-gap" method="post" action="{{ url_for('human_review', team_id=team.id, activity_id=activity.id, evidence_id=evidence.id) }}">
+                {{ csrf(csrf_token) }}
+                <label>Observación <textarea name="observation" rows="3" maxlength="3000" required></textarea></label>
+                {% if evidence.analysis %}<label>Justificación si difieres de la recomendación de IA <textarea name="justification" rows="2" maxlength="3000"></textarea></label>{% endif %}
+                <div class="actions">
+                    <button class="primary-action" type="submit" name="decision" value="aprobar">Aprobar evidencia</button>
+                    <button class="secondary-action" type="submit" name="decision" value="corregir">Solicitar corrección</button>
+                </div>
+            </form>
+        {% endif %}
+    {% else %}<p class="muted">Sin decisión para esta versión.</p>{% endif %}
+</details>
