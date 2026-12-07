@@ -111,10 +111,10 @@ Las pruebas no necesitan credenciales reales de OpenAI o Telegram; las integraci
 Después de pasar las pruebas, un push a `CI/CD_pipeline_docker` publica una imagen de prueba en GHCR con una etiqueta basada en la rama y otra con el SHA del commit. No reemplaza `latest`. Un push a la rama principal publica esas etiquetas y además actualiza `latest`. El workflow:
 
 1. Publica la imagen en GitHub Container Registry (GHCR).
-2. Informa si se publicó una imagen de prueba o la imagen principal y muestra sus etiquetas.
-3. En la rama principal, muestra **“Despliegue simulado exitoso”**.
+2. Informa la rama y las etiquetas publicadas.
+3. En la rama principal, ejecuta el job independiente **“Despliegue simulado”** y muestra **“Despliegue simulado exitoso”**.
 
-El mensaje es demostrativo: **no despliega la aplicación en un servidor**. Para hacer despliegue automático real falta elegir y configurar un destino de hosting. La publicación a GHCR usa `GITHUB_TOKEN` y el permiso `packages: write` del workflow.
+La rama de prueba publica su imagen etiquetada con la rama y el SHA, sin reemplazar `latest`; no ejecuta el job de despliegue simulado. Ese job depende de que la publicación de la rama principal termine correctamente. El mensaje es demostrativo: **no despliega la aplicación en un servidor**. Para hacer despliegue automático real falta elegir y configurar un destino de hosting. La publicación a GHCR usa `GITHUB_TOKEN` y el permiso `packages: write` del workflow.
 
 ## Cómo hacer que se ejecute
 
@@ -126,6 +126,6 @@ git commit -m "Add Docker and CI/CD pipeline"
 git push -u origin CI/CD_pipeline_docker
 ```
 
-Ese push ejecuta pruebas, build y publica una imagen de prueba. Al crear un pull request también se validan las pruebas y el build, sin publicar imagen. La publicación de `latest` y el mensaje de despliegue simulado ocurren cuando los cambios llegan a la rama principal.
+Ese push ejecuta pruebas, build y publica una imagen de prueba. Al crear un pull request también se validan las pruebas y el build, sin publicar imagen. Cuando los cambios llegan a la rama principal, se publica `latest` y aparece el job **“Despliegue simulado”**.
 
 No agregues `.env`, contraseñas, tokens de OpenAI o Telegram, archivos `.db` ni evidencias al commit.
