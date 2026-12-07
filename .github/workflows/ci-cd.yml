@@ -2,6 +2,9 @@ name: CI/CD
 
 on:
   push:
+    branches:
+      - main
+      - CI/CD_pipeline_Docker
   pull_request:
   workflow_dispatch:
 

@@ -65,9 +65,9 @@ El comando carga cuentas y proyectos ficticios para probar la aplicación. La co
 
 ## Pipeline de GitHub Actions
 
-El workflow está en `.github/workflows/ci-cd.yml`. Se activa con cada push, pull request o ejecución manual desde **GitHub → Actions**.
+El workflow está en `.github/workflows/ci-cd.yml`. Se activa con un push a `CI/CD_pipeline_docker` o `CI/CD_pipeline_Docker`, con pull requests o al iniciarlo manualmente desde **GitHub → Actions**. El nombre que aparece en la terminal del proyecto es `CI/CD_pipeline_docker`.
 
-### En cada push o pull request
+### En cada push a esas ramas o pull request
 
 1. Obtiene el código.
 2. Configura Python 3.12.
