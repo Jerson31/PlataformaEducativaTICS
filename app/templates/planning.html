@@ -104,6 +104,10 @@
     <h2>3. Distribución</h2>
     {% if invalid %}<p class="message error-message" role="alert">{{ invalid }}</p>{% endif %}
     {% if plan and plan.approved_at %}
+        <div class="actions">
+            <a class="primary-action" href="{{ url_for('approved_assignments', team_id=team.id, plan_id=plan.id) }}">Gestionar asignaciones</a>
+            <a class="secondary-action" href="{{ url_for('board', team_id=team.id) }}">Ir al tablero</a>
+        </div>
         <ul class="item-list">{% for task in plan.activities %}
             <li><strong><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=task.id) }}">{{ task.title }}</a></strong> <span>{{ task.deadline.strftime('%d/%m/%Y') }} · {{ task.hours|round(2) }} h · {{ activity_labels[task.status] }}</span>
                 <span>{{ task.assignment.user.name if task.assignment else "Sin responsable" }}</span>
@@ -114,7 +118,19 @@
             </li>
         {% endfor %}</ul>
     {% else %}
-        <p class="muted">Capacidad estimada del {{ start.strftime('%d/%m/%Y') }} al {{ team.project.deadline.strftime('%d/%m/%Y') }}. La carga incluye las actividades pendientes ya aprobadas.</p>
+        {% if history %}
+            <p>Las actividades aprobadas se gestionan por separado.</p>
+            <div class="inline-form section-gap">
+                <a class="primary-action" href="{{ url_for('approved_assignments', team_id=team.id, plan_id=history[0].id) }}">Gestionar asignaciones del último plan aprobado</a>
+                <a class="secondary-action" href="{{ url_for('board', team_id=team.id) }}">Ir al tablero</a>
+            </div>
+        {% endif %}
+        {% if proposal and proposal.tasks %}
+            <p><strong>{{ proposal.tasks|length }} actividades propuestas</strong> · {{ proposal.tasks|length - unassigned }} con responsable propuesto · {{ unassigned }} sin responsable viable</p>
+            <p class="muted">Es una propuesta. Los responsables aparecen en el tablero y en Mis actividades solo al aprobar.</p>
+        {% endif %}
+        <p>{{ complete_profiles }} de {{ roster|length }} perfiles completos · {{ roster|length - complete_profiles }} por completar.</p>
+        <p class="muted">Capacidad estimada del {{ start.strftime('%d/%m/%Y') }} al {{ team.project.deadline.strftime('%d/%m/%Y') }}. La carga incluye las actividades aprobadas no completadas.</p>
         {% if roster %}
             <div class="table-scroll" tabindex="0" role="region" aria-label="Carga del equipo">
                 <table class="data-table">
@@ -122,12 +138,25 @@
                     <tbody>{% for member in roster %}
                         <tr><th scope="row">{{ member.user.name }}</th><td>{{ member.available_hours if member.available_hours is not none else "Sin declarar" }}</td>
                         <td>{{ loads[member.user_id]|round(2) }} / {{ caps[member.user_id]|round(2) }} h</td>
-                        <td>{{ "Por completar" if member.user_id in incomplete else "Completo para esta propuesta" }}</td></tr>
+                        <td>{{ gaps[member.user_id]|join("; ") if gaps[member.user_id] else "Completo para esta propuesta" }}</td></tr>
                     {% endfor %}</tbody>
                 </table>
             </div>
         {% else %}<p class="muted">El equipo aún no tiene integrantes.</p>{% endif %}
     {% if proposal and proposal.tasks %}
+        {% if editable %}
+            {% if missing_competencies %}
+                <p class="message">Confirma las competencias de la etapa 2 para habilitar la distribución.</p>
+            {% elif invalid %}
+                <p class="message">Corrige las fechas o dependencias indicadas arriba antes de distribuir.</p>
+            {% else %}
+                <form class="section-gap" method="post" action="{{ url_for('recommend', team_id=team.id) }}">
+                    {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+                    <button class="primary-action" type="submit">Distribuir actividades automáticamente</button>
+                </form>
+                <p class="muted">Puedes distribuir con los perfiles disponibles y recalcular al completar datos. Se respetan los responsables fijados manualmente.</p>
+            {% endif %}
+        {% elif busy %}<p class="muted">Espera a que termine el análisis para distribuir.</p>{% endif %}
         <p class="muted section-gap">Las horas y fechas son estimaciones revisables.</p>
         <ul class="item-list planning-tasks">
             {% for task in proposal.tasks %}
@@ -137,6 +166,8 @@
                 {% if decision and decision.user_id is not none %}
                     <div>{{ names[decision.user_id] }} · {{ decision.factors.score|round(1) }} / 100
                         <small class="muted">Competencias {{ decision.factors.skills|round(1) }} · Disponibilidad {{ decision.factors.availability|round(1) }} · Equilibrio {{ decision.factors.balance|round(1) }} · Interés {{ decision.factors.interest|round(1) }}</small>
+                        <small>{{ "Selección manual. " if task.key in draft.manual else "" }}{{ decision.reason }}</small>
+                        {% if decision.learning_gaps %}<small>Por desarrollar o confirmar: {{ decision.learning_gaps|join(" · ") }}.</small>{% endif %}
                         {% if decision.support_id %}<small>Apoyo sugerido: {{ names[decision.support_id] }} (no asignado).</small>{% endif %}
                     </div>
                 {% else %}
@@ -148,16 +179,10 @@
             </li>
             {% endfor %}
         </ul>
-    {% else %}<p class="muted section-gap">No hay actividades propuestas.</p>{% endif %}
+    {% else %}<p class="muted section-gap">No hay actividades propuestas.{% if history %} Esto no afecta a las actividades ya aprobadas.{% endif %}</p>{% endif %}
     {% if editable %}
         {% if proposal.tasks|length < max_tasks %}
             <details class="section-gap"><summary>Añadir actividad manual</summary>{% with item=none %}{% include "planning_task_form.html" %}{% endwith %}</details>
-        {% endif %}
-        {% if proposal.tasks %}
-            <form class="section-gap" method="post" action="{{ url_for('recommend', team_id=team.id) }}">
-                {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
-                <button class="secondary-action" type="submit">Calcular o recalcular distribución</button>
-            </form>
         {% endif %}
     {% endif %}
     {% endif %}
@@ -168,12 +193,15 @@
     {% if plan and plan.approved_at %}
         <p>Planificación aprobada el {{ plan.approved_at.strftime('%d/%m/%Y %H:%M') }} UTC{% if plan.approved_by %} por {{ plan.approved_by.name }}{% endif %}.</p>
     {% elif editable and proposal.tasks %}
-        <p>La aprobación crea actividades pendientes para este equipo. No reemplaza las de planificaciones anteriores.</p>
+        {% if missing_competencies or invalid or unassigned %}
+            <p class="message">No se puede aprobar todavía. Confirma las competencias, corrige cualquier dato inválido y verifica que todas las actividades tengan un responsable viable.</p>
+        {% else %}
+        <p>La aprobación crea actividades pendientes para este equipo y sus responsables aparecerán en el tablero.</p>
         <form class="form-stack" method="post" action="{{ url_for('approve', team_id=team.id) }}">
             {{ csrf(csrf_token) }}<input type="hidden" name="stamp" value="{{ stamp }}">
-            <label class="check-field"><input type="checkbox" name="allow_unassigned" value="1"> Acepto que queden actividades sin responsable.</label>
             <div><button class="primary-action" type="submit">Aprobar planificación</button></div>
         </form>
+        {% endif %}
     {% else %}<p class="muted">Prepara y revisa un borrador para poder aprobarlo.</p>{% endif %}
     {% if history %}
         <h3 class="section-gap">Planificaciones aprobadas</h3>

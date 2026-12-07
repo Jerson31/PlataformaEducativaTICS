@@ -57,7 +57,7 @@ def confirm_competencies(database: Session, team: Team, proposal: Proposal) -> i
     return len(additions)
 
 
-def team_members(database: Session, team: Team) -> tuple[list[TeamMember], list[Member]]:
+def team_members(database: Session, team: Team, *, excluding: set[int] | None = None) -> tuple[list[TeamMember], list[Member]]:
     roster = sorted(team.members, key=lambda member: (member.user.name.casefold(), member.user_id))
     profiles: dict[int, dict[str, tuple[int, bool]]] = {member.user_id: {} for member in roster}
     statements = database.execute(
@@ -67,17 +67,29 @@ def team_members(database: Session, team: Team) -> tuple[list[TeamMember], list[
     )
     for statement, key in statements:
         profiles[statement.user_id][key] = (statement.level, statement.interested)
-    booked = dict(database.execute(
-        select(ActivityAssignment.user_id, func.sum(Activity.hours))
+    booked_query = (select(ActivityAssignment.user_id, func.sum(Activity.hours))
         .join(Activity, Activity.id == ActivityAssignment.activity_id)
         .join(TeamPlan, TeamPlan.id == Activity.plan_id)
         .where(TeamPlan.team_id == team.id, Activity.status != WorkState.DONE)
         .group_by(ActivityAssignment.user_id)
-    ).all())
+    )
+    if excluding:
+        booked_query = booked_query.where(Activity.id.not_in(excluding))
+    booked = dict(database.execute(booked_query).all())
     return roster, [
         Member(member.user_id, member.available_hours, profiles[member.user_id], booked.get(member.user_id, 0))
         for member in roster
     ]
+
+
+def profile_gaps(members: list[Member], names: list[str]) -> dict[int, list[str]]:
+    return {
+        member.user_id: (
+            (["Declara horas semanales"] if member.weekly_hours is None else [])
+            + [f"Declara {name}" for name in names if competency_name(name).casefold() not in member.skills]
+        )
+        for member in members
+    }
 
 
 def store_proposal(draft: TeamPlan, proposal: Proposal, *, clear_choices: bool = False) -> None:

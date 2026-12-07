@@ -28,10 +28,10 @@
             {% if item %}{% for skill in item.skills %}{% if name_key(skill.name) == name_key(name) %}{% set current.skill = skill %}{% endif %}{% endfor %}{% endif %}
             <div class="field-grid">
                 <label>{{ name }} <select name="level_{{ loop.index0 }}">
-                    <option value="">No requerida</option>
-                    {% for level in range(4) %}<option value="{{ level }}" {% if current.skill and current.skill.level == level %}selected{% endif %}>Nivel {{ level }}</option>{% endfor %}
+                    <option value="">No aplica</option>
+                    {% for level in range(4) %}<option value="{{ level }}" {% if current.skill and current.skill.level == level %}selected{% endif %}>Nivel recomendado {{ level }}</option>{% endfor %}
                 </select></label>
-                <label class="check-field"><input type="checkbox" name="essential_{{ loop.index0 }}" value="1" {% if current.skill and current.skill.essential %}checked{% endif %}> Indispensable</label>
+                <label class="check-field"><input type="checkbox" name="essential_{{ loop.index0 }}" value="1" {% if current.skill and current.skill.essential %}checked{% endif %}> Sugerir apoyo si falta experiencia</label>
             </div>
         {% endfor %}
     </fieldset>

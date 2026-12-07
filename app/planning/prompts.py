@@ -9,5 +9,6 @@ lo permita; si es insuficiente, usa menos o ninguna y explica qué falta.
 Usa claves cortas y únicas para actividades y referencias válidas sin ciclos. Coloca cada
 fecha entre el inicio y el fin indicados; los prerrequisitos vencen antes o el mismo día.
 Usa el mismo nombre para cada competencia en el catálogo propuesto y en las actividades.
-Marca como indispensable solo una competencia realmente necesaria para ejecutar la actividad.
+Cada nivel es una recomendación de aprendizaje y no excluye a ningún estudiante.
+Usa essential para señalar dónde conviene apoyo si el estudiante aún no alcanza el nivel recomendado.
 No incluyas responsables, datos personales, autoría, plagio ni calificaciones."""

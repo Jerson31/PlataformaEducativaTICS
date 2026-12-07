@@ -1,0 +1,130 @@
+{% extends "workspace.html" %}
+{% from "forms.html" import csrf %}
+{% block title %}Asignaciones del plan aprobado | TeamProof AI{% endblock %}
+{% block page %}
+<nav class="breadcrumb-line" aria-label="Ruta de navegación">
+    <a href="{{ url_for('view_plan', team_id=team.id) }}">Planificación</a>
+    <a href="{{ url_for('view_plan', team_id=team.id) }}?version={{ plan.id }}">Plan aprobado</a>
+</nav>
+<header class="page-heading">
+    <div><h1>Asignaciones del plan aprobado</h1><p class="muted">{{ team.name }}</p></div>
+    <a class="secondary-action" href="{{ url_for('board', team_id=team.id) }}">Ir al tablero</a>
+</header>
+{% if error %}<p class="message error-message" role="alert">{{ error }}</p>{% endif %}
+{% set pending = plan.activities|selectattr("status", "equalto", "pendiente")|list %}
+{% set pending_unassigned = pending|rejectattr("assignment")|list %}
+{% set assign_url = url_for('change_assignments', team_id=team.id, plan_id=plan.id) %}
+<section class="panel">
+    <h2>Distribución y capacidad</h2>
+    <p>{{ plan.activities|length }} actividades aprobadas · {{ pending_unassigned|length }} pendientes sin responsable.</p>
+    {% if preview %}
+        <p class="message" role="status"><strong>Propuesta sin guardar:</strong> {{ suggested }} con responsable recomendado · {{ decisions|length - suggested }} sin recomendación. Revisa las selecciones y pulsa Guardar asignaciones para aplicarlas.</p>
+    {% endif %}
+    <p class="muted">Reparte las actividades pendientes sin crear copias. Las que están en progreso requieren una reasignación justificada; las completadas y en revisión no se modifican.</p>
+    {% if pending %}
+        <form method="post" action="{{ assign_url }}">
+            {{ csrf(csrf_token) }}<input type="hidden" name="revision" value="{{ plan.revision }}">
+            <button class="primary-action" name="action" value="preview" type="submit">Distribuir actividades automáticamente</button>
+        </form>
+    {% else %}<p>No hay actividades pendientes que distribuir.</p>{% endif %}
+    {% if roster %}
+        <div class="table-scroll section-gap" role="region" aria-label="Capacidad del equipo" tabindex="0">
+            <table class="data-table">
+                <thead><tr><th>Integrante</th><th>Horas semanales</th><th>{{ "Carga proyectada" if preview else "Carga actual" }} / capacidad</th><th>Perfil</th></tr></thead>
+                <tbody>{% for member in roster %}
+                    <tr><th scope="row">{{ member.user.name }}</th>
+                        <td>{{ member.available_hours if member.available_hours is not none else "Sin declarar" }}</td>
+                        <td>{{ load[member.user_id]|round(2) }} / {{ capacities[member.user_id]|round(2) }} h</td>
+                        <td>{{ gaps[member.user_id]|join("; ") if gaps[member.user_id] else "Completo" }}</td></tr>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+    {% endif %}
+</section>
+{% if pending %}
+<section class="panel section-gap">
+    <h2>Asignar actividades pendientes</h2>
+    <p class="muted">Revisa las sugerencias o elige responsables manualmente. Una selección vacía conserva la asignación actual, si existe. Los cambios se validan juntos al guardar.</p>
+    <form class="form-stack" method="post" action="{{ assign_url }}">
+        {{ csrf(csrf_token) }}<input type="hidden" name="revision" value="{{ plan.revision }}">
+        {% for activity in pending %}
+            {% set suggestion = decisions.get(activity.key) %}
+            <div class="work-log">
+                <strong><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=activity.id) }}">{{ activity.title }}</a></strong>
+                <p>{{ activity.hours|round(2) }} h · {{ activity.deadline.strftime('%d/%m/%Y') }} · Actual: {{ activity.assignment.user.name if activity.assignment else "Sin responsable" }}</p>
+                {% if activity.skills %}
+                <ul>{% for skill in activity.skills %}
+                    <li>{{ skill.competency.name }} · nivel recomendado {{ skill.level }}{{ " · conviene apoyo" if skill.essential else "" }}</li>
+                {% endfor %}</ul>
+                {% endif %}
+                {% if suggestion %}
+                    {% if suggestion.user_id is not none %}
+                        <p>Recomendación: {{ names[suggestion.user_id] }} · {{ suggestion.factors.score|round(1) }} / 100. {{ suggestion.reason }}</p>
+                        {% if suggestion.learning_gaps %}<p>Por desarrollar o confirmar: {{ suggestion.learning_gaps|join(" · ") }}.</p>{% endif %}
+                        {% if suggestion.support_id %}<p>Apoyo sugerido: {{ names[suggestion.support_id] }} (sin asignación adicional).</p>{% endif %}
+                    {% else %}<p class="muted">{{ suggestion.reason }}</p>{% endif %}
+                {% endif %}
+                <label class="field">Responsable de {{ activity.title }}
+                    <select name="responsible_{{ activity.id }}">
+                        <option value="">Sin cambios</option>
+                        {% for member in roster %}
+                            <option value="{{ member.user_id }}" {% if suggestion and suggestion.user_id == member.user_id %}selected{% endif %}>{{ member.user.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+        {% endfor %}
+        {% if roster %}<div><button class="primary-action" name="action" value="apply" type="submit">Guardar asignaciones</button></div>
+        {% else %}<p>No hay integrantes para asignar. Agrega integrantes desde el equipo.</p>{% endif %}
+    </form>
+    {% for activity in pending_unassigned %}
+        <details class="section-gap">
+            <summary>Ajustar fecha, esfuerzo o requisitos: {{ activity.title }}</summary>
+            <form class="inline-form" method="post" action="{{ url_for('adjust_pending', team_id=team.id, plan_id=plan.id) }}">
+                {{ csrf(csrf_token) }}<input type="hidden" name="revision" value="{{ plan.revision }}"><input type="hidden" name="activity" value="{{ activity.id }}">
+                <label class="field">Fecha <input type="date" name="deadline" value="{{ activity.deadline }}" min="{{ start }}" max="{{ team.project.deadline }}" required></label>
+                <label class="field">Esfuerzo (h) <input type="number" name="hours" value="{{ activity.hours }}" step="any" min=".01" max="168" required></label>
+                {% if activity.skills %}
+                <div class="section-gap">
+                    <p class="muted">Ajusta estos requisitos solo si la actividad lo permite. No cambia el perfil de ningún integrante.</p>
+                    {% for skill in activity.skills %}
+                        <div class="field-grid">
+                            <label>{{ skill.competency.name }} <select name="level_{{ skill.competency_id }}">
+                                {% for level in range(4) %}<option value="{{ level }}" {% if level == skill.level %}selected{% endif %}>Nivel {{ level }}</option>{% endfor %}
+                            </select></label>
+                            <label class="check-field"><input type="checkbox" name="essential_{{ skill.competency_id }}" value="1" {% if skill.essential %}checked{% endif %}> Sugerir apoyo si falta experiencia</label>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <button class="secondary-action" type="submit">Guardar ajuste</button>
+            </form>
+        </details>
+    {% endfor %}
+</section>
+{% endif %}
+<section class="panel section-gap">
+    <h2>Otras actividades aprobadas</h2>
+    {% for activity in plan.activities if activity.status != "pendiente" %}
+        <div class="work-log">
+            <p><a href="{{ url_for('activity_detail', team_id=team.id, activity_id=activity.id) }}">{{ activity.title }}</a> · {{ labels[activity.status] }} · {{ activity.assignment.user.name if activity.assignment else "Sin responsable" }}</p>
+            {% if activity.status == "en_progreso" and roster %}
+            <details>
+                <summary>Reasignar actividad en progreso</summary>
+                <form class="form-stack section-gap" method="post" action="{{ assign_url }}">
+                    {{ csrf(csrf_token) }}<input type="hidden" name="revision" value="{{ plan.revision }}"><input type="hidden" name="activity" value="{{ activity.id }}">
+                    <label>Nuevo responsable <select name="responsible" required>
+                        <option value="">Selecciona un integrante</option>
+                        {% for member in roster if not activity.assignment or activity.assignment.user_id != member.user_id %}
+                            <option value="{{ member.user_id }}">{{ member.user.name }}</option>
+                        {% endfor %}
+                    </select></label>
+                    <label>Justificación <textarea name="justification" maxlength="3000" required></textarea></label>
+                    <div><button class="secondary-action" name="action" value="active" type="submit">Guardar reasignación</button></div>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+    {% else %}<p>No hay actividades en otros estados.</p>{% endfor %}
+</section>
+{% endblock %}

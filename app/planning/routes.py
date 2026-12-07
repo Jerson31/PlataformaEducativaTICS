@@ -10,15 +10,17 @@ from app.models import utc_now
 from app.permissions import can_manage_project
 from app.planning.ai import PlanningAIError, ai_enabled, generate_proposal
 from app.planning.allocation import allocate, capacity
-from app.planning.models import InstructionSource, TeamPlan
+from app.planning.models import ActivityDependency, InstructionSource, TeamPlan
+from app.planning.recovery import approved_plan, calculate, record_assignment
 from app.planning.schema import MAX_TASKS, Proposal, ProposedTask, competency_name, validate_proposal
 from app.planning.service import (
     active_request, catalog, checked_draft, confirm_competencies, draft_for, publish, store_proposal,
-    team_members, validate_dates,
+    profile_gaps, team_members, validate_dates,
 )
 from app.teams import accessible_team, require_team_manager
 from app.web import Database, RecordId, WriteForm, redirect, render
-from app.work.models import STATE_LABELS
+from app.work.models import STATE_LABELS, WorkEvent, WorkState
+from app.work.service import work_text
 
 router = APIRouter(prefix="/equipos/{team_id}/planificacion", include_in_schema=False)
 
@@ -53,6 +55,9 @@ def planning_page(request, database, team, user, *, version=None, error=None, st
             invalid = str(problem)
     names = {member.user_id: member.user.name for member in roster}
     all_keys = catalog(team)
+    missing_competencies = bool(proposal and {competency_name(name).casefold() for name in proposal.competencies} - all_keys.keys())
+    gaps = profile_gaps(members, proposal.competencies if proposal else [])
+    unassigned = sum(not decisions.get(task.key) or decisions[task.key].user_id is None for task in (proposal.tasks if proposal else []))
     source = database.get(InstructionSource, team.project_id)
     return render(
         request, "planning.html", status, team=team, draft=draft, plan=plan, proposal=proposal, history=history,
@@ -60,8 +65,8 @@ def planning_page(request, database, team, user, *, version=None, error=None, st
         ai_configured=ai_enabled(request.app.state.settings), error=error, invalid=invalid,
         names=names, roster=roster, decisions=decisions, loads=loads, all_keys=all_keys,
         name_key=lambda name: competency_name(name).casefold(),
-        incomplete={member.user_id for member in members if member.weekly_hours is None or
-                    (proposal and {competency_name(name).casefold() for name in proposal.competencies} - member.skills.keys())},
+        gaps=gaps, complete_profiles=sum(not items for items in gaps.values()),
+        missing_competencies=missing_competencies, unassigned=unassigned,
         caps={member.user_id: capacity(member.weekly_hours, start, team.project.deadline) for member in members},
         stamp=f"{draft.id}:{draft.revision}" if draft else "nuevo", start=start, max_tasks=MAX_TASKS,
         activity_labels=STATE_LABELS,
@@ -258,6 +263,10 @@ def recommend(request: Request, team_id: RecordId, form: WriteForm, database: Da
     team = planning_team(database, team_id, user)
     draft = checked_draft(database, team_id, form)
     proposal = Proposal.model_validate(draft.proposal)
+    if not proposal.tasks:
+        raise HTTPException(422, "Agrega actividades antes de distribuir.")
+    if {competency_name(name).casefold() for name in proposal.competencies} - catalog(team).keys():
+        raise HTTPException(422, "Confirma las competencias del proyecto antes de distribuir.")
     start = _validated_start(proposal, team.project.deadline)
     _, members = team_members(database, team)
     fixed = {key: draft.choices[key] for key in draft.manual if key in draft.choices}
@@ -287,11 +296,132 @@ def approve(request: Request, team_id: RecordId, form: WriteForm, database: Data
     decisions, _ = allocate(proposal.tasks, members, start, team.project.deadline, selection)
     if any(decision.invalid for decision in decisions.values()):
         raise HTTPException(422, "Hay responsables no viables. Corrige sus asignaciones antes de aprobar.")
-    if any(decision.user_id is None for decision in decisions.values()) and form.get("allow_unassigned") != "1":
-        raise HTTPException(422, "Distribuye las actividades o confirma que deseas aprobar con actividades sin responsable.")
+    if any(decision.user_id is None for decision in decisions.values()):
+        raise HTTPException(422, "Todas las actividades necesitan un responsable viable antes de aprobar.")
     publish(database, draft, proposal, skills, decisions, user.id)
     version = draft.id
     database.commit()
     response = redirect(request, "view_plan", "Planificación aprobada. Se crearon las actividades pendientes.", team_id=team_id)
     response.headers["location"] += f"?version={version}"
     return response
+
+
+def assignment_page(request, database, team, plan, *, preview=False, error=None, status=200):
+    targets = [activity for activity in plan.activities if activity.status == WorkState.PENDING] if preview else []
+    decisions, roster, members, load = calculate(database, team, plan, targets, {})
+    # Una actividad con responsable que quede fuera de la propuesta conserva su
+    # asignación. Reserva esa carga también al recomendar las demás.
+    retained = {}
+    while kept := {activity.key for activity in targets if activity.assignment and decisions[activity.key].user_id is None}:
+        retained.update((key, decisions[key]) for key in kept)
+        targets = [activity for activity in targets if activity.key not in kept]
+        decisions, roster, members, load = calculate(database, team, plan, targets, {})
+    decisions.update(retained)
+    start = date.today()
+    return render(
+        request, "planning_assignments.html", status, team=team, plan=plan, decisions=decisions, roster=roster,
+        load=load, preview=preview, error=error, labels=STATE_LABELS, start=start,
+        suggested=sum(decision.user_id is not None for decision in decisions.values()),
+        names={item.user_id: item.user.name for item in roster},
+        capacities={item.user_id: capacity(item.weekly_hours, start, team.project.deadline) for item in members},
+        gaps=profile_gaps(members, Proposal.model_validate(plan.proposal).competencies),
+    )
+
+
+@router.get("/aprobadas/{plan_id}/asignaciones")
+def approved_assignments(request: Request, team_id: RecordId, plan_id: RecordId, database: Database, user: CurrentUser):
+    team = planning_team(database, team_id, user)
+    return assignment_page(request, database, team, approved_plan(database, team.id, plan_id))
+
+
+@router.post("/aprobadas/{plan_id}/asignaciones")
+def change_assignments(
+    request: Request, team_id: RecordId, plan_id: RecordId, form: WriteForm, database: Database, user: CurrentUser,
+):
+    team = planning_team(database, team_id, user)
+    plan = approved_plan(database, team.id, plan_id)
+    if form.get("revision") != str(plan.revision):
+        raise HTTPException(409, "Las asignaciones cambiaron. Vuelve a abrir la planificación.")
+    action = form.get("action")
+    if action == "preview":
+        return assignment_page(request, database, team, plan, preview=True)
+
+    available = {activity.id: activity for activity in plan.activities}
+    roster = {str(member.user_id): member.user_id for member in team.members}
+    justification = ""
+    if action == "active":
+        activity = next((item for item in available.values() if str(item.id) == form.get("activity")), None)
+        if activity is None or activity.status != WorkState.ACTIVE:
+            raise HTTPException(409, "Solo se puede reasignar una actividad en progreso de este plan.")
+        justification = work_text(form, "justification", "justificación de la reasignación")
+        selected = [(activity.id, form.get("responsible"))]
+    elif action == "apply":
+        pending = {f"responsible_{item.id}": item.id for item in available.values() if item.status == WorkState.PENDING}
+        submitted = {key: value for key, value in form.items() if key.startswith("responsible_")}
+        if submitted.keys() - pending.keys():
+            raise HTTPException(409, "Una actividad ya no es pendiente o no pertenece a este plan.")
+        selected = [(pending[key], value) for key, value in submitted.items() if value]
+    else:
+        raise HTTPException(422, "Selecciona una acción válida.")
+    if not selected or any(value not in roster for _, value in selected):
+        raise HTTPException(422, "Selecciona al menos un responsable que pertenezca al equipo.")
+    targets = [available[activity_id] for activity_id, _ in selected]
+    fixed = {available[activity_id].key: roster[value] for activity_id, value in selected}
+    decisions, _, _, _ = calculate(database, team, plan, targets, fixed)
+    failures = [f"{activity.title}: {decisions[activity.key].reason}" for activity in targets
+                if decisions[activity.key].user_id is None]
+    if failures:
+        return assignment_page(request, database, team, plan, error=" ".join(failures), status=422)
+    changes = sum(record_assignment(database, team, activity, decisions[activity.key], user, justification) for activity in targets)
+    if changes:
+        plan.revision += 1
+    database.commit()
+    return redirect(request, "approved_assignments", f"Asignaciones actualizadas: {changes}.", team_id=team_id, plan_id=plan_id)
+
+
+@router.post("/aprobadas/{plan_id}/ajustar")
+def adjust_pending(
+    request: Request, team_id: RecordId, plan_id: RecordId, form: WriteForm, database: Database, user: CurrentUser,
+):
+    team = planning_team(database, team_id, user)
+    plan = approved_plan(database, team.id, plan_id)
+    activity = next((item for item in plan.activities if str(item.id) == form.get("activity")), None)
+    if (form.get("revision") != str(plan.revision) or activity is None
+            or activity.status != WorkState.PENDING or activity.assignment is not None):
+        raise HTTPException(409, "Solo se pueden ajustar las actividades pendientes sin responsable de este plan.")
+    try:
+        deadline = date.fromisoformat(str(form.get("deadline", "")))
+        hours = float(str(form.get("hours", "")))
+    except ValueError as error:
+        raise HTTPException(422, "Revisa la fecha y el esfuerzo.") from error
+    if not date.today() <= deadline <= team.project.deadline or not 0.01 <= hours <= 168:
+        raise HTTPException(422, "Elige una fecha dentro del proyecto y un esfuerzo entre 0,01 y 168 horas.")
+    live = {item.id: item for item in plan.activities}
+    dependencies = database.scalars(select(ActivityDependency).filter_by(plan_id=plan.id))
+    if any((edge.activity_id == activity.id and live[edge.predecessor_id].status != WorkState.DONE
+            and live[edge.predecessor_id].deadline > deadline)
+           or (edge.predecessor_id == activity.id and live[edge.activity_id].deadline < deadline) for edge in dependencies):
+        raise HTTPException(422, "Ajusta las fechas en el orden de sus dependencias.")
+    previous = f"{activity.deadline:%d/%m/%Y}, {activity.hours:g} h"
+    skill_changes = []
+    for skill in activity.skills:
+        level_field = f"level_{skill.competency_id}"
+        if level_field not in form:
+            continue
+        level = form.get(level_field)
+        if level not in {"0", "1", "2", "3"}:
+            raise HTTPException(422, "Selecciona un nivel de competencia entre 0 y 3.")
+        essential = form.get(f"essential_{skill.competency_id}") == "1"
+        if (skill.level, skill.essential) != (int(level), essential):
+            old_kind = "apoyo sugerido" if skill.essential else "recomendada"
+            new_kind = "apoyo sugerido" if essential else "recomendada"
+            skill_changes.append(f"{skill.competency.name}: nivel {skill.level} ({old_kind}) → {level} ({new_kind}).")
+            skill.level, skill.essential = int(level), essential
+    activity.deadline, activity.hours = deadline, hours
+    plan.revision += 1
+    database.add(WorkEvent(
+        activity_id=activity.id, team_id=team.id, project_id=team.project_id, actor_id=user.id, kind="ajuste_plan",
+        description=" ".join([f"Fecha y esfuerzo: {previous} → {deadline:%d/%m/%Y}, {hours:g} h.", *skill_changes]),
+    ))
+    database.commit()
+    return redirect(request, "approved_assignments", "Actividad ajustada. Ya puedes recalcular.", team_id=team_id, plan_id=plan_id)

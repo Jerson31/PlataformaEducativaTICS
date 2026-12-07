@@ -79,11 +79,12 @@ def test_allocation_uses_weekly_capacity_skills_interest_and_previous_load():
         [task("A", hours=4, skills=[skill]), task("B", hours=2, dependencies=["A"], skills=[skill])],
         members, START, END, {},
     )
-    assert result["A"].user_id == 2 and result["A"].factors.interest == 100
-    assert result["B"].user_id is None and "horas" in result["B"].reason
-    assert load == {1: 0, 2: 6}
+    assert result["A"].user_id == 1 and "sin declarar" in result["A"].learning_gaps[0]
+    assert result["B"].user_id == 2 and result["B"].factors.interest == 100
+    assert load == {1: 4, 2: 4}
     no_profile, _ = allocate([task(skills=[skill])], [Member(1, 30, {})], START, END, {})
-    assert no_profile["T1"].user_id is None
+    assert no_profile["T1"].user_id == 1
+    assert no_profile["T1"].factors.score < 100 and not no_profile["T1"].invalid
     invalid, _ = allocate([task()], [Member(2, 7, {})], START, END, {"T1": 99})
     assert invalid["T1"].invalid
 
@@ -94,6 +95,38 @@ def test_allocation_respects_dependency_finish_even_when_responsibles_differ():
         [Member(1, 7, {}), Member(2, 7, {})], START, END, {"A": 1, "B": 2},
     )
     assert result["A"].user_id == 1 and result["B"].invalid
+
+
+def test_allocation_retries_greedy_to_maximize_count_and_honors_manual_capacity():
+    skill = RequiredSkill(name="Análisis", level=3, essential=True)
+    members = [Member(1, 4, {"análisis": (1, True)}), Member(2, 3, {"análisis": (0, False)})]
+    tasks = [task("A", hours=3, skills=[skill]), task("B", hours=4, skills=[skill])]
+    first, _ = allocate(tasks[:1], members, START, END, {})
+    assert first["A"].user_id == 1
+    results, load = allocate(tasks, members, START, END, {})
+    assert results["A"].user_id == 2 and results["B"].user_id == 1
+    assert "nivel declarado 0" in results["A"].learning_gaps[0] and results["A"].support_id == 1
+    assert load == {1: 4, 2: 3}
+    manual, load = allocate(tasks, members, START, END, {"A": 1, "B": 1})
+    assert manual["A"].user_id == 1 and manual["B"].invalid and "horas" in manual["B"].reason
+    assert load[1] <= 4
+
+
+def test_allocation_can_schedule_future_work_before_predecessor_has_responsible():
+    activities = [task("A", hours=3, deadline=START), task("B", hours=1, dependencies=["A"])]
+    decisions, _ = allocate(activities, [Member(1, 7, {})], START, END, {})
+    assert decisions["A"].user_id is None and "horas" in decisions["A"].reason
+    assert decisions["B"].user_id == 1 and "completar las actividades previas" in decisions["B"].reason
+    decisions, _ = allocate(activities, [Member(1, 7, {})], START, END, {"B": 1}, reserved={"A": 7})
+    assert decisions["B"].invalid
+
+
+def test_allocation_uses_free_time_before_a_booked_dependent():
+    activities = [task("A", hours=3), task("B", hours=4, dependencies=["A"]), task("C", hours=3)]
+    decisions, loads = allocate(activities, [Member(1, 7, {}), Member(2, 7, {})], START, END,
+                                {"A": 1, "B": 2, "C": 2})
+    assert all(decision.user_id is not None for decision in decisions.values())
+    assert loads == {1: 3, 2: 7}
 
 
 def test_sdk_uses_responses_and_parses_structured_data_without_network(monkeypatch):

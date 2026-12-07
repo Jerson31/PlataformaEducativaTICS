@@ -34,7 +34,7 @@
         </dl>
         <h3 class="section-gap">Competencias requeridas</h3>
         <ul>{% for skill in activity.skills %}
-            <li>{{ skill.competency.name }} (nivel {{ skill.level }}{{ ", indispensable" if skill.essential else "" }})</li>
+            <li>{{ skill.competency.name }} (nivel recomendado {{ skill.level }}{{ ", conviene apoyo si falta experiencia" if skill.essential else "" }})</li>
         {% else %}<li>Sin competencias requeridas.</li>{% endfor %}</ul>
         {% if access.assigned and ready and state in ("pendiente", "requiere_correccion") %}
         <form method="post" action="{{ url_for('start_work', team_id=team.id, activity_id=activity.id) }}">

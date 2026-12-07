@@ -91,8 +91,9 @@ def test_academic_ai_plan_review_and_approval_are_team_scoped(client, academic_a
         **task_fields(key="A", responsible=ids["student1"]), "level_0": 1, "essential_0": 1,
     }).status_code == 303
     assert plan_submit(client, team, "distribuir").status_code == 303
-    assert "Revisar responsable" in client.get(team).text
-    assert plan_submit(client, team, "aprobar", {"allow_unassigned": "1"}).status_code == 422
+    view = client.get(team).text
+    assert "Selección manual" in view and "necesitará desarrollar algunos conocimientos" in view
+    assert "0 sin responsable viable" in view
     assert plan_submit(client, team, "actividad", {
         **task_fields(key="A", responsible=ids["student2"]), "level_0": 1, "essential_0": 1,
     }).status_code == 303
