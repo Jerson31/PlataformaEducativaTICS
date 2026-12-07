@@ -29,8 +29,68 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements.txt
 
-      - name: Ejecutar PRUEBAS PY
-        run: python -m pytest -v --tb=short -rA
+      - name: "Prueba: usuarios, autenticación y permisos"
+        id: users
+        continue-on-error: true
+        run: python -m pytest -v --tb=short -rA tests/test_academic_flows.py
+
+      - name: "Prueba: aplicación, salud, SQLite y migración"
+        id: app_db
+        continue-on-error: true
+        run: python -m pytest -v --tb=short -rA tests/test_app.py tests/test_project_migration.py
+
+      - name: "Prueba: planificación, PDF e IA"
+        id: planning
+        continue-on-error: true
+        run: python -m pytest -v --tb=short -rA tests/test_planning_flows.py tests/test_planning_services.py
+
+      - name: "Prueba: tablero, evidencias y archivos"
+        id: work
+        continue-on-error: true
+        run: python -m pytest -v --tb=short -rA tests/test_work_flows.py tests/test_work_services.py
+
+      - name: "Prueba: Telegram, permisos y recordatorios"
+        id: telegram
+        continue-on-error: true
+        run: python -m pytest -v --tb=short -rA tests/test_telegram.py
+
+      - name: Resumen de resultados por área
+        if: always()
+        env:
+          USERS_RESULT: ${{ steps.users.outcome }}
+          APP_DB_RESULT: ${{ steps.app_db.outcome }}
+          PLANNING_RESULT: ${{ steps.planning.outcome }}
+          WORK_RESULT: ${{ steps.work.outcome }}
+          TELEGRAM_RESULT: ${{ steps.telegram.outcome }}
+        run: |
+          result_label() {
+            if [ "$1" = "success" ]; then
+              printf "EXITOSA"
+            else
+              printf "FALLIDA"
+            fi
+          }
+
+          {
+            echo "## Resultado de las pruebas"
+            echo
+            echo "| Area probada | Resultado |"
+            echo "| --- | --- |"
+            printf '| Usuarios, autenticacion y permisos | %s |\n' "$(result_label "$USERS_RESULT")"
+            printf '| Aplicacion, salud, SQLite y migracion | %s |\n' "$(result_label "$APP_DB_RESULT")"
+            printf '| Planificacion, PDF e IA | %s |\n' "$(result_label "$PLANNING_RESULT")"
+            printf '| Tablero, evidencias y archivos | %s |\n' "$(result_label "$WORK_RESULT")"
+            printf '| Telegram, permisos y recordatorios | %s |\n' "$(result_label "$TELEGRAM_RESULT")"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          if [ "$USERS_RESULT" != "success" ] ||
+             [ "$APP_DB_RESULT" != "success" ] ||
+             [ "$PLANNING_RESULT" != "success" ] ||
+             [ "$WORK_RESULT" != "success" ] ||
+             [ "$TELEGRAM_RESULT" != "success" ]; then
+            echo "::error::Una o mas areas de pruebas fallaron. Se omite la construccion y publicacion."
+            exit 1
+          fi
 
       - name: Construir imagen Docker
         run: docker build --tag teamproof-ai:test .

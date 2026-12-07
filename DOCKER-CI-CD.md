@@ -72,14 +72,26 @@ El workflow está en `.github/workflows/ci-cd.yml`. Se activa con un push a `CI/
 1. Obtiene el código.
 2. Configura Python 3.12.
 3. Instala `requirements.txt`.
-4. Ejecuta `python -m pytest -v --tb=short -rA`.
+4. Ejecuta Pytest en grupos separados para que cada area tenga su propio resultado.
 5. Construye la imagen Docker.
 
 Si las pruebas fallan, la ejecución falla y no se publica la imagen.
 
 ### Leer el resultado de las pruebas
 
-En GitHub abre **Actions → ejecución más reciente → Pruebas y build Docker → Ejecutar Pytest con detalle**. Pytest muestra cada caso con su nombre y resultado (`PASSED` o `FAILED`); al final presenta el total de pruebas aprobadas, fallidas o omitidas. Si un caso falla, `--tb=short` muestra el error y las líneas relevantes para localizarlo. Un fallo detiene el job antes de construir/publicar la imagen.
+En GitHub abre **Actions → ejecución más reciente → Pruebas y build Docker**. Encontrarás un paso por área, por ejemplo **“Prueba: usuarios, autenticación y permisos”**. Cada paso muestra los casos concretos con su resultado, como `test_provision_local_user_without_demo_data PASSED`. Si falla un caso, aparece `FAILED` con un traceback corto.
+
+Al final, **“Resumen de resultados por área”** añade una tabla al resumen de la ejecución:
+
+| Area probada | Resultado |
+| --- | --- |
+| Usuarios, autenticacion y permisos | EXITOSA o FALLIDA |
+| Aplicacion, salud, SQLite y migracion | EXITOSA o FALLIDA |
+| Planificacion, PDF e IA | EXITOSA o FALLIDA |
+| Tablero, evidencias y archivos | EXITOSA o FALLIDA |
+| Telegram, permisos y recordatorios | EXITOSA o FALLIDA |
+
+Las áreas restantes se ejecutan aunque una falle, para que puedas ver el estado de todas. Si alguna aparece `FALLIDA`, el resumen marca el job como fallido y Docker no construye ni publica la imagen.
 
 Los casos existentes se agrupan en estos archivos:
 
