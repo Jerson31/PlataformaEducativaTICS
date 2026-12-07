@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - CI/CD_pipeline_Docker
+      - CI/CD_pipeline_docker
   pull_request:
   workflow_dispatch:
 
