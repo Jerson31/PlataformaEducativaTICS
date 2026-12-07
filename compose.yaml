@@ -1,0 +1,34 @@
+services:
+  app:
+    build: .
+    image: teamproof-ai:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TEAMPROOF_SQLITE_PATH: /data/teamproof.db
+      TEAMPROOF_EVIDENCE_DIR: /data/evidence
+      TEAMPROOF_SESSION_SECRET: ${TEAMPROOF_SESSION_SECRET:-}
+      TEAMPROOF_SECURE_COOKIES: ${TEAMPROOF_SECURE_COOKIES:-false}
+      TEAMPROOF_DEMO_PASSWORD: ${TEAMPROOF_DEMO_PASSWORD:-}
+      TEAMPROOF_EVIDENCE_MAX_MB: ${TEAMPROOF_EVIDENCE_MAX_MB:-10}
+      TEAMPROOF_PDF_MAX_MB: ${TEAMPROOF_PDF_MAX_MB:-10}
+      TEAMPROOF_PDF_MAX_PAGES: ${TEAMPROOF_PDF_MAX_PAGES:-20}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TEAMPROOF_INTERNAL_API_KEY: ${TEAMPROOF_INTERNAL_API_KEY:-}
+      TEAMPROOF_INTERNAL_API_URL: ${TEAMPROOF_INTERNAL_API_URL:-http://127.0.0.1:8000}
+      TELEGRAM_REMINDER_INTERVAL_SECONDS: ${TELEGRAM_REMINDER_INTERVAL_SECONDS:-60}
+    volumes:
+      - teamproof_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  teamproof_data:

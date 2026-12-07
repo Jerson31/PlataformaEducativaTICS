@@ -14,6 +14,27 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 No sobrescribas un `.env` existente. En macOS o Linux usa `python3.12 -m venv .venv`, `.venv/bin/python` y `cp .env.example .env`. Si una versión anterior de pip no reconoce los certificados de Windows, reintenta con `-m pip install --use-feature=truststore -r requirements.txt`. No desactives la verificación TLS.
 
+## Docker y CI/CD
+
+La app usa SQLite, que no es un servidor independiente. Docker ejecuta FastAPI y conserva el archivo SQLite y las evidencias en el volumen persistente `teamproof_data`; no hace falta PostgreSQL ni otro servicio de base de datos. La primera ejecución crea una base nueva dentro del volumen y **no copia** un posible `teamproof.db` local.
+
+Con Docker Desktop y Docker Compose instalados, desde la raíz del proyecto:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+En `.env`, establece `TEAMPROOF_SESSION_SECRET` con una clave aleatoria de al menos 32 caracteres para habilitar el inicio de sesión. Luego ejecuta:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Abre <http://127.0.0.1:8000>. La aplicación inicializa tablas y carreras al arrancar. Para cargar datos ficticios, define `TEAMPROOF_DEMO_PASSWORD` en `.env` y ejecuta `docker compose exec app python -m scripts.seed_demo`. Los registros y archivos sobreviven a `docker compose down` y a la reconstrucción de la imagen. **No ejecutes `docker compose down -v` si deseas conservarlos**: ese comando elimina también el volumen.
+
+El workflow `.github/workflows/ci-cd.yml` ejecuta Pytest y construye la imagen Docker en cada push, pull request y ejecución manual. Cuando un push llega a la rama principal, publica la imagen en GitHub Container Registry (GHCR) con las etiquetas `latest` y el SHA del commit; después imprime un mensaje de **despliegue simulado exitoso** junto con la imagen publicada. Ese mensaje solo demuestra el último paso del flujo: no conecta con un servidor ni despliega la aplicación. Para desplegarla automáticamente se debe configurar un destino de hosting. La publicación requiere que GitHub Actions tenga permiso de escritura de paquetes; el workflow usa `GITHUB_TOKEN` y no necesita guardar credenciales de GHCR.
+
 ## Configuración y base de datos
 
 - `TEAMPROOF_SESSION_SECRET`: clave aleatoria privada de al menos 32 caracteres. Genera una con `.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"` y guarda el resultado en tu `.env` local. Sin una clave configurada, la portada funciona pero el inicio de sesión no se habilita.
