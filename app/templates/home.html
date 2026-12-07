@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+
+{% block title %}TeamProof AI | Inicio{% endblock %}
+
+{% block content %}
+<div class="content-wrap">
+    <section class="hero" aria-labelledby="bienvenida">
+        <div class="hero-copy">
+            <p class="eyebrow">Gestión académica en equipo</p>
+            <h1 id="bienvenida">El trabajo en equipo merece claridad.</h1>
+            <p class="hero-description">TeamProof AI es una plataforma para organizar proyectos universitarios, acordar responsabilidades y hacer visible la contribución de cada integrante.</p>
+            <a class="btn primary-action" href="#alcance">Conocer el alcance {{ icon("arrow", 18) }}</a>
+        </div>
+
+        <div class="program-panel">
+            <span class="program-icon">{{ icon("layers", 24) }}</span>
+            <h2>Carreras iniciales</h2>
+            <ul class="program-list">
+                <li>{{ icon("code") }} <span>Ingeniería de Sistemas</span></li>
+                <li>{{ icon("case") }} <span>Administración de Empresas</span></li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="scope" id="alcance" aria-labelledby="titulo-alcance" tabindex="-1">
+        <h2 id="titulo-alcance">Alcance del proyecto</h2>
+        <p class="scope-description">Funciones previstas para las siguientes fases.</p>
+        <div class="scope-grid">
+            <article class="scope-card">
+                <span class="feature-icon">{{ icon("people", 22) }}</span>
+                <h3>Proyectos y equipos</h3>
+                <p>Organizar proyectos y distinguir las responsabilidades de docentes, coordinadores y estudiantes.</p>
+            </article>
+            <article class="scope-card">
+                <span class="feature-icon">{{ icon("board", 22) }}</span>
+                <h3>Tareas y seguimiento</h3>
+                <p>Planificar actividades según las competencias del equipo y seguir su avance en un tablero Kanban.</p>
+            </article>
+            <article class="scope-card">
+                <span class="feature-icon">{{ icon("file", 22) }}</span>
+                <h3>Evidencias y contribuciones</h3>
+                <p>Presentar evidencias, revisarlas con validación humana y generar reportes de contribuciones.</p>
+            </article>
+        </div>
+    </section>
+</div>
+{% endblock %}
